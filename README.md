@@ -35,39 +35,32 @@ the phone: the app has no internet permission, no account, no ads and no analyti
 Every release has a higher version code than the one before, so installing a new
 release updates the app and keeps your tasks.
 
-## Signing key secrets (one time setup)
+## Signing key secret (one time setup)
 
-The release APK is signed with one key that never changes. The key lives in GitHub
-Secrets, not in this repository. Four secrets are needed:
+The release APK is signed with one key that never changes. The key lives in one
+GitHub Secret called **`SIGNING_KEY`**, not in this repository.
 
-| Secret name | What it holds |
-| --- | --- |
-| `KEYSTORE_BASE64` | the whole keystore file, written as one line of Base64 text |
-| `KEYSTORE_PASSWORD` | the keystore password |
-| `KEY_ALIAS` | the name of the key inside the keystore (`todolist`) |
-| `KEY_PASSWORD` | the key password |
+The secret holds two parts:
 
-Add these four secrets once, before the first build. To set them, do this:
+- line 1: the keystore password
+- everything after line 1: the keystore file written as Base64 text
 
-1. Keep the keystore file `release.jks` and its password somewhere safe (a password
-   manager). Without them you cannot sign updates for the same app.
-2. Turn the keystore file into one line of text:
+The workflow reads the password from line 1, decodes the rest into `release.jks`,
+and signs the release APK with it (`KEY_ALIAS` is `todolist`).
 
-   ```bash
-   base64 -w0 release.jks > release.jks.b64
-   ```
+To set it:
 
-   On macOS use `base64 -i release.jks -o release.jks.b64`.
-3. On GitHub open the repository → **Settings** → **Secrets and variables** →
-   **Actions** → **New repository secret**, and add the four secrets above.
-   Paste the contents of `release.jks.b64` into `KEYSTORE_BASE64`. (On a phone
-   use a browser, not the GitHub app: the app does not show this page.)
-4. Push any change to `main` (or press **Run workflow** on the Actions page).
-   The workflow runs the tests, runs Android lint, builds and signs the release APK
-   and publishes it on the Releases page.
+1. Open the repository on GitHub → **Settings** → **Secrets and variables** →
+   **Actions** → **New repository secret**.
+2. Name: `SIGNING_KEY`. Secret: paste the text of the `todolist-signing-key-bundle.txt`
+   file (password line first, then the Base64 text).
+3. Push any change to `main` (or press **Run workflow** on the Actions page).
+
+Keep the keystore file and its password somewhere safe (a password manager).
+Without them you cannot sign updates for the same app.
 
 The signing details are read from environment variables in `app/build.gradle.kts`;
-no password or key is written in the code. The keystore file itself is listed in
+no password or key is written in the code. The keystore file is listed in
 `.gitignore` so it can never be committed by accident.
 
 ## How the build works
