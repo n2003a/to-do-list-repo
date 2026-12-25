@@ -1,6 +1,7 @@
 package com.nehal.todolist
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -37,6 +38,7 @@ import com.nehal.todolist.data.TaskRepository
 import com.nehal.todolist.i18n.Strings
 import com.nehal.todolist.settings.SettingsStore
 import com.nehal.todolist.ui.theme.ToDoTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -52,13 +54,25 @@ class QuickAddActivity : ComponentActivity() {
             val repository = remember { TaskRepository.get(applicationContext) }
             val scope = rememberCoroutineScope()
             var text by rememberSaveable { mutableStateOf("") }
+            var isSaving by rememberSaveable { mutableStateOf(false) }
+            var saveFailed by rememberSaveable { mutableStateOf(false) }
+            val saveTask = {
+                if (!isSaving && text.isNotBlank()) {
+                    isSaving = true
+                    saveFailed = false
+                    submit(text, repository, scope) { succeeded ->
+                        isSaving = false
+                        if (succeeded) finish() else saveFailed = true
+                    }
+                }
+            }
 
             CompositionLocalProvider(
                 LocalLayoutDirection provides
                     if (settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 ToDoTheme(settings.theme) {
-                    Dialog(onDismissRequest = { finish() }) {
+                    Dialog(onDismissRequest = { if (!isSaving) finish() }) {
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.padding(20.dp),
@@ -70,20 +84,26 @@ class QuickAddActivity : ComponentActivity() {
                                     onValueChange = { text = it },
                                     placeholder = { Text(strings.taskHint) },
                                     modifier = Modifier.fillMaxWidth(),
+                                    enabled = !isSaving,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = { submit(text, repository, scope) { finish() } },
-                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { saveTask() }),
                                 )
+                                if (saveFailed) {
+                                    Text(
+                                        strings.actionFailed,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End,
                                 ) {
-                                    TextButton(onClick = { finish() }) { Text(strings.cancel) }
+                                    TextButton(onClick = { finish() }, enabled = !isSaving) { Text(strings.cancel) }
                                     Spacer(Modifier.width(8.dp))
                                     Button(
-                                        onClick = { submit(text, repository, scope) { finish() } },
-                                        enabled = text.isNotBlank(),
+                                        onClick = { saveTask() },
+                                        enabled = text.isNotBlank() && !isSaving,
                                     ) {
                                         Text(strings.save)
                                     }
@@ -96,12 +116,28 @@ class QuickAddActivity : ComponentActivity() {
         }
     }
 
-    private fun submit(text: String, repository: TaskRepository, scope: CoroutineScope, onDone: () -> Unit) {
+    private fun submit(
+        text: String,
+        repository: TaskRepository,
+        scope: CoroutineScope,
+        onResult: (Boolean) -> Unit,
+    ) {
         val title = text.trim()
         if (title.isEmpty()) return
         scope.launch {
-            runCatching { repository.add(title) }
-            onDone()
+            try {
+                repository.add(title)
+                onResult(true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (exception: Exception) {
+                Log.e(TAG, "Could not save quick-add task", exception)
+                onResult(false)
+            }
         }
+    }
+
+    companion object {
+        private const val TAG = "QuickAddActivity"
     }
 }
