@@ -28,18 +28,37 @@ class TaskViewModel(private val repository: TaskRepository) : ViewModel() {
     private val _actionFailureCount = MutableStateFlow(0)
     val actionFailureCount: StateFlow<Int> = _actionFailureCount.asStateFlow()
 
-    fun add(title: String, onSuccess: () -> Unit = {}) =
-        launchAction({ repository.add(title) }, onSuccess)
+    fun add(
+        title: String,
+        onSuccess: () -> Unit = {},
+        onFailure: () -> Unit = {},
+    ) = launchAction(
+        action = { repository.add(title) },
+        onSuccess = onSuccess,
+        onFailure = onFailure,
+    )
 
-    fun edit(id: Long, title: String, onSuccess: () -> Unit = {}) =
-        launchAction({ repository.edit(id, title) }, onSuccess)
+    fun edit(
+        id: Long,
+        title: String,
+        onSuccess: () -> Unit = {},
+        onFailure: () -> Unit = {},
+    ) = launchAction(
+        action = { repository.edit(id, title) },
+        onSuccess = onSuccess,
+        onFailure = onFailure,
+    )
 
-    fun complete(id: Long) = launchAction { repository.complete(id) }
-    fun restore(id: Long) = launchAction { repository.restore(id) }
-    fun delete(id: Long) = launchAction { repository.delete(id) }
-    fun clearCompleted() = launchAction { repository.clearCompleted() }
+    fun complete(id: Long) = launchAction(action = { repository.complete(id) })
+    fun restore(id: Long) = launchAction(action = { repository.restore(id) })
+    fun delete(id: Long) = launchAction(action = { repository.delete(id) })
+    fun clearCompleted() = launchAction(action = { repository.clearCompleted() })
 
-    private fun launchAction(action: suspend () -> Unit, onSuccess: () -> Unit = {}) {
+    private fun launchAction(
+        action: suspend () -> Unit,
+        onSuccess: () -> Unit = {},
+        onFailure: () -> Unit = {},
+    ) {
         viewModelScope.launch {
             try {
                 action()
@@ -49,6 +68,7 @@ class TaskViewModel(private val repository: TaskRepository) : ViewModel() {
             } catch (exception: Exception) {
                 Log.e(TAG, "Task action failed", exception)
                 _actionFailureCount.value += 1
+                onFailure()
             }
         }
     }
