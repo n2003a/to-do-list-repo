@@ -1,8 +1,11 @@
 # To-Do List (Android app + home screen widget)
 
 A small, private to-do list for Android 12 and newer. It has a scrollable home screen
-widget, works in English and Urdu, and has light and dark themes. Everything stays on
-the phone: the app has no internet permission, no account, no ads and no analytics.
+widget, works in English and Urdu, and has light and dark themes. Tasks and settings are
+stored locally. The app has no internet permission, account, ads, analytics, cloud backup,
+or Android device-to-device backup. Because backup and transfer are disabled, tasks will
+not automatically move to a new phone and will be lost if the app is uninstalled or its
+app data is cleared. There is no export/import feature yet.
 
 ## What it does
 
@@ -59,8 +62,10 @@ Keep the keystore file `todolist-release-keystore.jks` and its password
 for the same app.
 
 The signing details are read from environment variables in `app/build.gradle.kts`;
-no password or key is written in the code. The keystore file is listed in
-`.gitignore` so it can never be committed by accident.
+no password or key is written in the code. The keystore and `todolist-signing-key.txt` password file are listed in
+`.gitignore` to reduce the risk of committing them by accident. Git does not ignore files
+that are already tracked, so check the repository history before storing either file in
+the project folder.
 
 ## How the build works
 
