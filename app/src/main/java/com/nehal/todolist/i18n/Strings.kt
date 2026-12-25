@@ -26,6 +26,7 @@ data class UiStrings(
     val widgetEmpty: String,
     val widgetAddDescription: String,
     val quickAddTitle: String,
+    val actionFailed: String,
 )
 
 enum class AppLanguage(val tag: String) {
@@ -67,6 +68,7 @@ object Strings {
         widgetEmpty = "No tasks",
         widgetAddDescription = "Add a new task",
         quickAddTitle = "Add a task",
+        actionFailed = "The change could not be saved. Please try again.",
     )
 
     val urdu = UiStrings(
@@ -94,6 +96,7 @@ object Strings {
         widgetEmpty = "کوئی کام نہیں",
         widgetAddDescription = "نیا کام شامل کریں",
         quickAddTitle = "نیا کام شامل کریں",
+        actionFailed = "کام محفوظ نہ ہو سکا۔ براہِ کرم دوبارہ کوشش کریں۔",
     )
 
     fun of(language: AppLanguage): UiStrings = if (language == AppLanguage.URDU) urdu else english
