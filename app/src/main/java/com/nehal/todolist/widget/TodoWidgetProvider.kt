@@ -22,8 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * The home screen widget: a scrollable list of unfinished tasks, a circle to tick a
- * task off, and a + button that opens a small window for adding a task.
+ * The home screen widget: a scrollable list of tasks, a circle to tick a
+ * task off (ticked tasks stay, struck through), and a + button that opens a small window for adding a task.
  */
 class TodoWidgetProvider : AppWidgetProvider() {
 
@@ -34,16 +34,16 @@ class TodoWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_ITEM_CLICK) {
             val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1L)
-            if (taskId >= 0) completeTask(context, taskId) else openApp(context)
+            if (taskId >= 0) toggleTask(context, taskId) else openApp(context)
         }
         super.onReceive(context, intent)
     }
 
-    private fun completeTask(context: Context, taskId: Long) {
+    private fun toggleTask(context: Context, taskId: Long) {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                TaskRepository.get(context).complete(taskId)
+                TaskRepository.get(context).toggle(taskId)
             } finally {
                 pendingResult.finish()
             }

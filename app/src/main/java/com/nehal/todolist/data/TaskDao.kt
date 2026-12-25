@@ -17,6 +17,10 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE isDone = 0 ORDER BY createdAt ASC, id ASC")
     suspend fun activeTasks(): List<Task>
 
+    /** Every task in the order it was added, so a ticked task keeps its place in the widget. */
+    @Query("SELECT * FROM tasks ORDER BY createdAt ASC, id ASC")
+    suspend fun allTasks(): List<Task>
+
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun getById(id: Long): Task?
 

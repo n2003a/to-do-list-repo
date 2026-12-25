@@ -127,6 +127,18 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun toggleTicksAndUnticksWithoutLosingTheTask() = runTest {
+        val id = repository.add("First")
+        repository.add("Second")
+        repository.toggle(id)
+        val ticked = database.taskDao().allTasks()
+        assertEquals(listOf("First", "Second"), ticked.map { it.title })
+        assertTrue(ticked[0].isDone)
+        repository.toggle(id)
+        assertFalse(database.taskDao().allTasks()[0].isDone)
+    }
+
+    @Test
     fun everyChangeAsksForAWidgetRefresh() = runTest {
         val id = repository.add("A")
         repository.edit(id, "B")

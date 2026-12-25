@@ -41,6 +41,12 @@ class TaskRepository(
         onChanged()
     }
 
+    /** Ticks a pending task, or unticks a completed one. */
+    suspend fun toggle(id: Long) {
+        val task = dao.getById(id) ?: return
+        if (task.isDone) restore(id) else complete(id)
+    }
+
     suspend fun delete(id: Long) {
         dao.deleteById(id)
         onChanged()

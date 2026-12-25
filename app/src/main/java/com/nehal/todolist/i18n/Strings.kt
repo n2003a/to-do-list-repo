@@ -64,7 +64,7 @@ object Strings {
         themeLight = "Light",
         themeDark = "Dark",
         themeSystem = "System",
-        widgetEmpty = "No pending tasks",
+        widgetEmpty = "No tasks",
         widgetAddDescription = "Add a new task",
         quickAddTitle = "Add a task",
     )
@@ -91,7 +91,7 @@ object Strings {
         themeLight = "روشن",
         themeDark = "گہرا",
         themeSystem = "سسٹم کے مطابق",
-        widgetEmpty = "کوئی کام باقی نہیں",
+        widgetEmpty = "کوئی کام نہیں",
         widgetAddDescription = "نیا کام شامل کریں",
         quickAddTitle = "نیا کام شامل کریں",
     )

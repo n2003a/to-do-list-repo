@@ -8,8 +8,9 @@ the phone: the app has no internet permission, no account, no ads and no analyti
 
 **Home screen widget**
 
-- Shows a scrollable list of unfinished tasks.
-- Tap the circle next to a task to mark it done. The task leaves the widget at once.
+- Shows a scrollable list of tasks.
+- Tap the circle next to a task to mark it done. It stays in place with a line through it;
+  tap the circle again to undo. **Clear completed** in the app removes ticked tasks.
 - The **+** button opens a small window for adding a task without opening the app.
 - Tap the app name in the widget to open the app.
 - Resize the widget like any other widget: the list gets longer or shorter with it.
@@ -126,8 +127,8 @@ available while it was made. Please check these on your phone:
 2. **Add** – press +, type a task, press Add. It appears under "Pending".
 3. **Widget** – long-press the home screen → Widgets → To-Do List → drag it out.
    The widget shows the pending task.
-4. **Tick in widget** – tap the circle next to the task in the widget. It disappears
-   from the widget and appears under "Completed" in the app.
+4. **Tick in widget** – tap the circle next to the task in the widget. It gets a line through it and stays
+   in the widget and appears under "Completed" in the app.
 5. **Scroll in widget** – add 10+ tasks and scroll inside the widget list.
 6. **+ in widget** – tap + on the widget, add a task, and check it appears in the
    widget straight away.
