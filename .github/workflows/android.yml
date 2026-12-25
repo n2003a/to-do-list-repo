@@ -37,15 +37,29 @@ jobs:
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
-          if [ -z "$SIGNING_KEY" ]; then
+          set -euo pipefail
+          if [ -z "${SIGNING_KEY:-}" ]; then
             echo "::error::The SIGNING_KEY secret is missing. See the README section 'Signing key secret'."
             exit 1
           fi
-          # The secret holds two parts: first line = keystore password, rest = the keystore file in Base64.
-          printf '%s\n' "$SIGNING_KEY" | head -n 1 > "$RUNNER_TEMP/keystore-password.txt"
-          printf '%s\n' "$SIGNING_KEY" | tail -n +2 | tr -d ' \r\n' | base64 --decode > "$RUNNER_TEMP/release.jks"
-          echo "KEYSTORE_PASSWORD=$(cat "$RUNNER_TEMP/keystore-password.txt")" >> "$GITHUB_ENV"
-          echo "KEY_PASSWORD=$(cat "$RUNNER_TEMP/keystore-password.txt")" >> "$GITHUB_ENV"
+          # The secret holds two parts: line 1 = keystore password, the rest = the keystore file in Base64.
+          PASSWORD="$(printf '%s\n' "$SIGNING_KEY" | head -n 1 | tr -d '\r' | tr -d '[:space:]')"
+          printf '%s\n' "$SIGNING_KEY" | tail -n +2 | tr -cd 'A-Za-z0-9+/=' > "$RUNNER_TEMP/release.jks.b64"
+          base64 --decode "$RUNNER_TEMP/release.jks.b64" > "$RUNNER_TEMP/release.jks" || {
+            echo "::error::Could not decode the Base64 key in the SIGNING_KEY secret. Line 1 must be the password, the rest the Base64 key."
+            exit 1
+          }
+          if [ ! -s "$RUNNER_TEMP/release.jks" ]; then
+            echo "::error::The SIGNING_KEY secret has no key after its first line. Put the password on line 1 and the Base64 key on the lines after it."
+            exit 1
+          fi
+          if [ "$(head -c 1 "$RUNNER_TEMP/release.jks" | od -An -tx1 | tr -d ' \n')" != "30" ]; then
+            echo "::error::The key in the SIGNING_KEY secret is damaged (it is not a valid keystore). Paste the text again, both lines."
+            exit 1
+          fi
+          echo "Secret length ${#SIGNING_KEY}, password length ${#PASSWORD}, keystore bytes $(wc -c < "$RUNNER_TEMP/release.jks")"
+          echo "KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
           echo "KEY_ALIAS=todolist" >> "$GITHUB_ENV"
 
       - name: Run unit tests
