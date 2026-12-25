@@ -26,6 +26,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -67,6 +69,12 @@ fun TodoApp(settings: SettingsStore) {
 
     val active by viewModel.active.collectAsStateWithLifecycle()
     val completed by viewModel.completed.collectAsStateWithLifecycle()
+    val actionFailureCount by viewModel.actionFailureCount.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(actionFailureCount, strings.actionFailed) {
+        if (actionFailureCount > 0) snackbarHostState.showSnackbar(strings.actionFailed)
+    }
 
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Task?>(null) }
@@ -80,6 +88,7 @@ fun TodoApp(settings: SettingsStore) {
     ) {
         ToDoTheme(themeMode) {
             Scaffold(
+                snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     TopAppBar(
                         title = { Text(strings.appName) },
@@ -187,8 +196,7 @@ fun TodoApp(settings: SettingsStore) {
                     strings = strings,
                     onDismiss = { adding = false },
                     onSave = { title ->
-                        viewModel.add(title)
-                        adding = false
+                        viewModel.add(title) { adding = false }
                     },
                 )
             }
@@ -200,8 +208,7 @@ fun TodoApp(settings: SettingsStore) {
                     strings = strings,
                     onDismiss = { editing = null },
                     onSave = { title ->
-                        viewModel.edit(task.id, title)
-                        editing = null
+                        viewModel.edit(task.id, title) { editing = null }
                     },
                 )
             }
