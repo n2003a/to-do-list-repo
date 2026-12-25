@@ -36,29 +36,27 @@ the phone: the app has no internet permission, no account, no ads and no analyti
 Every release has a higher version code than the one before, so installing a new
 release updates the app and keeps your tasks.
 
-## Signing key secret (one time setup)
+## Signing key secrets (one time setup)
 
-The release APK is signed with one key that never changes. The key lives in one
-GitHub Secret called **`SIGNING_KEY`**, not in this repository.
+The release APK is signed with one key that never changes. The key lives in two
+GitHub Secrets, not in this repository:
 
-The secret holds two parts:
+| Secret name | What it holds |
+| --- | --- |
+| `SIGNING_KEY_1` | line 1: the keystore password; after it: the first half of the key, Base64 |
+| `SIGNING_KEY_2` | the second half of the key, Base64 |
 
-- line 1: the keystore password
-- everything after line 1: the keystore file written as Base64 text
+The workflow joins the two halves, decodes them into `release.jks` and signs the
+release APK with it (`KEY_ALIAS` is `todolist`). The key is split in two only
+because GitHub's secret box on a phone cut a longer paste short.
 
-The workflow reads the password from line 1, decodes the rest into `release.jks`,
-and signs the release APK with it (`KEY_ALIAS` is `todolist`).
+To set them: open the repository on GitHub → **Settings** → **Secrets and
+variables** → **Actions** → **New repository secret**, and add both. Use a
+browser, not the GitHub app (the app has no Secrets page).
 
-To set it:
-
-1. Open the repository on GitHub → **Settings** → **Secrets and variables** →
-   **Actions** → **New repository secret**.
-2. Name: `SIGNING_KEY`. Secret: paste the text of the `todolist-signing-key-bundle.txt`
-   file (password line first, then the Base64 text).
-3. Push any change to `main` (or press **Run workflow** on the Actions page).
-
-Keep the keystore file and its password somewhere safe (a password manager).
-Without them you cannot sign updates for the same app.
+Keep the keystore file `todolist-release-keystore.jks` and its password
+(`todolist-signing-key.txt`) somewhere safe. Without them you cannot sign updates
+for the same app.
 
 The signing details are read from environment variables in `app/build.gradle.kts`;
 no password or key is written in the code. The keystore file is listed in
