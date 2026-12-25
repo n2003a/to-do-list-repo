@@ -72,8 +72,8 @@ the project folder.
 `.github/workflows/android.yml` runs on every push to `main`:
 
 1. Sets up Java 17 and the Android SDK.
-2. Decodes `KEYSTORE_BASE64` into a keystore file in the runner's temporary folder.
-3. Runs `./gradlew testDebugUnitTest` (the unit tests) and `./gradlew lintDebug`.
+2. Combines `SIGNING_KEY_1` and `SIGNING_KEY_2`, then decodes them into a keystore file in the runner's temporary folder.
+3. Runs `./gradlew testDebugUnitTest` and `./gradlew lintDebug`.
 4. Runs `./gradlew assembleRelease` and signs the APK with the secrets.
 5. Publishes the APK on GitHub Releases as `v1.0.<run number>`.
 
@@ -122,8 +122,7 @@ app/src/main/res/
 
 ## Phone checklist (not run on a real phone here)
 
-The code builds and the unit tests pass, but no Android phone or emulator was
-available while it was made. Please check these on your phone:
+These checks require an Android phone and are not covered by the GitHub Actions workflow:
 
 1. **Install** – download the newest APK from Releases and install it. The app opens
    with the title "To-Do List".
