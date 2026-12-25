@@ -45,7 +45,7 @@ jobs:
           # The secret holds two parts: line 1 = keystore password, the rest = the keystore file in Base64.
           PASSWORD="$(printf '%s\n' "$SIGNING_KEY" | head -n 1 | tr -d '\r' | tr -d '[:space:]')"
           printf '%s\n' "$SIGNING_KEY" | tail -n +2 | tr -cd 'A-Za-z0-9+/=' > "$RUNNER_TEMP/release.jks.b64"
-          echo "Diagnostics: secret chars ${#SIGNING_KEY}, secret lines $(printf '%s\n' "$SIGNING_KEY" | wc -l), password chars ${#PASSWORD}, base64 chars $(wc -c < "$RUNNER_TEMP/release.jks.b64")"
+          echo "Diagnostics: secret chars ${#SIGNING_KEY}, secret lines $(printf '%s\n' "$SIGNING_KEY" | wc -l), password chars ${#PASSWORD}, base64 chars $(wc -c < "$RUNNER_TEMP/release.jks.b64"), sha $(printf '%s' "$SIGNING_KEY" | sha256sum | cut -c1-16)"
           base64 --decode "$RUNNER_TEMP/release.jks.b64" > "$RUNNER_TEMP/release.jks" || {
             echo "::error::Could not decode the Base64 key in the SIGNING_KEY secret. Line 1 must be the password, the rest the Base64 key."
             exit 1
