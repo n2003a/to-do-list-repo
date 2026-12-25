@@ -47,8 +47,7 @@ Secrets, not in this repository. Four secrets are needed:
 | `KEY_ALIAS` | the name of the key inside the keystore (`todolist`) |
 | `KEY_PASSWORD` | the key password |
 
-They are already set for this repository. To set them again (for example on a new
-repository), do this:
+Add these four secrets once, before the first build. To set them, do this:
 
 1. Keep the keystore file `release.jks` and its password somewhere safe (a password
    manager). Without them you cannot sign updates for the same app.
@@ -61,7 +60,8 @@ repository), do this:
    On macOS use `base64 -i release.jks -o release.jks.b64`.
 3. On GitHub open the repository → **Settings** → **Secrets and variables** →
    **Actions** → **New repository secret**, and add the four secrets above.
-   Paste the contents of `release.jks.b64` into `KEYSTORE_BASE64`.
+   Paste the contents of `release.jks.b64` into `KEYSTORE_BASE64`. (On a phone
+   use a browser, not the GitHub app: the app does not show this page.)
 4. Push any change to `main` (or press **Run workflow** on the Actions page).
    The workflow runs the tests, runs Android lint, builds and signs the release APK
    and publishes it on the Releases page.
