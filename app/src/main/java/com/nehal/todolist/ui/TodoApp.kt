@@ -3,6 +3,7 @@ package com.nehal.todolist.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,6 +72,7 @@ fun TodoApp(settings: SettingsStore) {
     val completed by viewModel.completed.collectAsStateWithLifecycle()
     val actionFailureCount by viewModel.actionFailureCount.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var dialogSaveFailed by remember { mutableStateOf(false) }
 
     LaunchedEffect(actionFailureCount, strings.actionFailed) {
         if (actionFailureCount > 0) snackbarHostState.showSnackbar(strings.actionFailed)
@@ -136,7 +138,10 @@ fun TodoApp(settings: SettingsStore) {
                 },
                 floatingActionButton = {
                     ExtendedFloatingActionButton(
-                        onClick = { adding = true },
+                        onClick = {
+                            dialogSaveFailed = false
+                            adding = true
+                        },
                         icon = { Icon(Icons.Default.Add, contentDescription = null) },
                         text = { Text(strings.add) },
                     )
@@ -157,7 +162,10 @@ fun TodoApp(settings: SettingsStore) {
                                 strings = strings,
                                 done = false,
                                 onToggle = { viewModel.complete(task.id) },
-                                onEdit = { editing = task },
+                                onEdit = {
+                                    dialogSaveFailed = false
+                                    editing = task
+                                },
                                 onDelete = { viewModel.delete(task.id) },
                             )
                         }
@@ -173,7 +181,10 @@ fun TodoApp(settings: SettingsStore) {
                                 strings = strings,
                                 done = true,
                                 onToggle = { viewModel.restore(task.id) },
-                                onEdit = { editing = task },
+                                onEdit = {
+                                    dialogSaveFailed = false
+                                    editing = task
+                                },
                                 onDelete = { viewModel.delete(task.id) },
                             )
                         }
@@ -194,9 +205,18 @@ fun TodoApp(settings: SettingsStore) {
                     title = strings.addTaskTitle,
                     initial = "",
                     strings = strings,
-                    onDismiss = { adding = false },
+                    saveFailed = dialogSaveFailed,
+                    onDismiss = {
+                        adding = false
+                        dialogSaveFailed = false
+                    },
                     onSave = { title ->
-                        viewModel.add(title) { adding = false }
+                        dialogSaveFailed = false
+                        viewModel.add(
+                            title,
+                            onSuccess = { adding = false },
+                            onFailure = { dialogSaveFailed = true },
+                        )
                     },
                 )
             }
@@ -206,9 +226,19 @@ fun TodoApp(settings: SettingsStore) {
                     title = strings.editTaskTitle,
                     initial = task.title,
                     strings = strings,
-                    onDismiss = { editing = null },
+                    saveFailed = dialogSaveFailed,
+                    onDismiss = {
+                        editing = null
+                        dialogSaveFailed = false
+                    },
                     onSave = { title ->
-                        viewModel.edit(task.id, title) { editing = null }
+                        dialogSaveFailed = false
+                        viewModel.edit(
+                            task.id,
+                            title,
+                            onSuccess = { editing = null },
+                            onFailure = { dialogSaveFailed = true },
+                        )
                     },
                 )
             }
@@ -286,6 +316,7 @@ private fun TaskDialog(
     title: String,
     initial: String,
     strings: UiStrings,
+    saveFailed: Boolean,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
@@ -294,12 +325,21 @@ private fun TaskDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                placeholder = { Text(strings.taskHint) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    placeholder = { Text(strings.taskHint) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (saveFailed) {
+                    Text(
+                        strings.actionFailed,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         },
         confirmButton = {
             TextButton(
