@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">To-Do List</string>
+    <string name="widget_description">Shows your pending tasks. Tap the circle to mark one done, or + to add a new task.</string>
+    <string name="widget_add_description">Add a new task</string>
+    <string name="widget_complete_description">Mark as done</string>
+</resources>

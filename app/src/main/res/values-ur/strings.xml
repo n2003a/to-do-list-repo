@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">کام کی فہرست</string>
+    <string name="widget_description">باقی کام دکھاتا ہے۔ کسی کام کو مکمل کرنے کے لیے دائرے پر دبائیں یا نیا کام شامل کرنے کے لیے + دبائیں۔</string>
+    <string name="widget_add_description">نیا کام شامل کریں</string>
+    <string name="widget_complete_description">مکمل کریں</string>
+</resources>
