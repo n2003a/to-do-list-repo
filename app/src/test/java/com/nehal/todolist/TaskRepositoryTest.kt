@@ -308,6 +308,35 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun importingOwnBackupDoesNotForgetForeignTaskIdentityMappings() = runTest {
+        val localId = repository.add("Local row")
+        val foreignTask = Task(id = 8, title = "Foreign original", createdAt = 1_700_000_000_000L)
+
+        repository.importBackup(
+            TaskBackup("foreign-installation", listOf(foreignTask)),
+            "local-installation",
+            replaceExisting = false,
+        )
+        val importedId = database.taskDao().allTasks().single { it.title == "Foreign original" }.id
+        val ownSnapshot = TaskBackup(
+            "local-installation",
+            database.taskDao().allTasks().map { it.copy(title = it.title + " (own snapshot)") },
+        )
+        repository.importBackup(ownSnapshot, "local-installation", replaceExisting = false)
+
+        repository.importBackup(
+            TaskBackup("foreign-installation", listOf(foreignTask.copy(title = "Foreign updated"))),
+            "local-installation",
+            replaceExisting = false,
+        )
+
+        val all = database.taskDao().allTasks()
+        assertEquals(2, all.size)
+        assertEquals("Local row (own snapshot)", all.single { it.id == localId }.title)
+        assertEquals(importedId, all.single { it.title == "Foreign updated" }.id)
+    }
+
+    @Test
     fun importingOwnInstallationBackupRestoresOriginalTaskIds() = runTest {
         val id = repository.add("Original task")
         val snapshot = TaskBackup(

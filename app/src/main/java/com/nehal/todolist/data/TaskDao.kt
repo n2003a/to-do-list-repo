@@ -30,11 +30,8 @@ interface TaskDao {
     @Insert
     suspend fun insert(task: Task): Long
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertAll(tasks: List<Task>)
-
     @Update
-    suspend fun updateImportedTask(task: Task)
+    suspend fun updateTask(task: Task)
 
     @Query("DELETE FROM tasks")
     suspend fun deleteAllTasks()
@@ -63,15 +60,18 @@ interface TaskDao {
         if (replaceExisting) deleteAllTasks()
 
         if (sourceInstallationId == localInstallationId) {
-            // This is a backup made on this installation. Its IDs are authoritative.
-            upsertAll(tasks)
+            // This is a backup made on this installation. Update existing rows without
+            // DELETE/REPLACE semantics, which would cascade-delete foreign-origin mappings.
+            tasks.forEach { task ->
+                if (getById(task.id) == null) insert(task) else updateTask(task)
+            }
             return
         }
 
         tasks.forEach { importedTask ->
             val existingOrigin = findImportedOrigin(sourceInstallationId, importedTask.id)
             if (existingOrigin != null) {
-                updateImportedTask(importedTask.copy(id = existingOrigin.localTaskId))
+                updateTask(importedTask.copy(id = existingOrigin.localTaskId))
             } else {
                 val localId = insert(importedTask.copy(id = 0))
                 insertImportedOrigin(
