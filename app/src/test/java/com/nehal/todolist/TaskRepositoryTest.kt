@@ -86,7 +86,7 @@ class TaskRepositoryTest {
             "مراجعة الدرس وحفظ الملاحظات",
             "বাংলা বই পড়া ও নোট লেখা",
             "हिंदी में लेख पढ़ना और नोट बनाना",
-            "Review: "quoted" text, O'Reilly, 50%_done; ✅ 📚",
+            """Review: "quoted" text, O'Reilly, 50%_done; ✅ 📚""",
         )
 
         titles.forEach { repository.add(it) }
