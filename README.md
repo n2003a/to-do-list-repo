@@ -1,13 +1,14 @@
 # To-Do List (Android app + home screen widget)
 
-A small, private to-do list for Android 12 and newer. It has a scrollable home screen
-widget, works in English and Urdu, and has light and dark themes. Tasks and settings are
-stored locally. The app does not declare the INTERNET permission and has no account, ads,
-analytics, cloud backup, or Android device-to-device backup. Because backup and transfer
-are disabled, tasks are permanently lost if the app is uninstalled or its app data is
-cleared. There is no export/import feature yet, so do not use this as the only copy of
-important information. Task titles are shown in the home-screen widget and may be visible
-on the launcher; do not put passwords or other secrets in task text.
+A local-only to-do list for Android 12 and newer. Tasks and settings are stored in
+Android app-private storage. The database is not separately encrypted by the app; it
+relies on Android's application sandbox and device encryption. The app does not declare
+the INTERNET permission and has no account, ads, analytics, cloud backup, or Android
+device-to-device backup. Because backup and transfer are disabled, tasks are permanently
+lost if the app is uninstalled or its app data is cleared. There is no export/import
+feature yet, so do not use this as the only copy of important information. Task titles
+are shown in the home-screen widget and may be visible on the launcher; do not put
+passwords or other secrets in task text.
 
 ## What it does
 
@@ -83,7 +84,7 @@ Two separate GitHub Actions workflows keep validation and release publishing apa
 2. Runs `./gradlew testDebugUnitTest` and `./gradlew lintDebug` in the test job.
 3. Builds the debug APK and an unsigned release variant in a separate job.
 4. Runs Compose UI instrumentation tests on an Android 12 emulator.
-5. Uploads the debug APK as the `todolist-debug-apk` Actions artifact for 14 days.
+5. Builds the debug APK and unsigned release variant without uploading or publishing either APK.
 
 The jobs run independently. All have read-only repository permissions and do not use
 signing-key secrets. Third-party Actions are pinned to reviewed commit SHAs. The Gradle
@@ -91,7 +92,7 @@ Wrapper distribution checksum is pinned and the Gradle setup Action validates th
 JAR. Maven Central has a mirror configured before the direct Central fallback to reduce
 CI failures caused by rate limiting.
 
-The debug APK is a test build, not the signed release APK. It uses the separate `com.nehal.todolist.debug` package name.
+The debug APK is a test build, not the signed release APK. It uses the separate `com.nehal.todolist.debug` package name. CI does not distribute it. To build it locally, run `./gradlew assembleDebug`; the APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### Publishing a release
 
@@ -115,6 +116,12 @@ checks that the task-changing widget receiver is private and the adapter service
   after every change.
 - `TaskPersistenceTest` – tasks are still there after the database is closed and
   opened again (a restart).
+- `QuickAddViewModelTest` – duplicate submission protection and retry after a failed
+  save without losing the draft.
+- `ActivityLifecycleTest` – state survives Activity recreation.
+- `SettingsStoreTest` – language and theme preferences persist.
+- `WidgetComponentSecurityTest` – widget components are private/protected, Android
+  backup is disabled, and the app does not request Internet access.
 
 Run them yourself with:
 
