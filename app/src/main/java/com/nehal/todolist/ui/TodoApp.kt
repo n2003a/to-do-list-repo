@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -99,6 +100,7 @@ fun TodoApp(settings: SettingsStore) {
                         title = { Text(strings.appName) },
                         actions = {
                             TextButton(
+                                modifier = Modifier.testTag("switch-language"),
                                 onClick = {
                                     settings.updateLanguage(
                                         if (language == AppLanguage.URDU) AppLanguage.ENGLISH else AppLanguage.URDU,
@@ -141,6 +143,7 @@ fun TodoApp(settings: SettingsStore) {
                 },
                 floatingActionButton = {
                     ExtendedFloatingActionButton(
+                        modifier = Modifier.testTag("add-task"),
                         onClick = {
                             dialogSaveFailed = false
                             dialogSaving = false

@@ -4,15 +4,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nehal.todolist.data.AppDatabase
+import com.nehal.todolist.i18n.AppLanguage
+import com.nehal.todolist.settings.SettingsStore
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -31,15 +33,15 @@ class TodoAppUiTest {
         composeRule.waitForIdle()
 
         // Settings persist between emulator runs. Normalize the language before assertions.
-        if (composeRule.onAllNodesWithText("English").fetchSemanticsNodes().isNotEmpty()) {
-            composeRule.onNodeWithText("English").performClick()
+        if (SettingsStore(context).language == AppLanguage.URDU) {
+            composeRule.onNodeWithTag("switch-language").performClick()
             composeRule.waitForIdle()
         }
     }
 
     @Test
     fun clearCompletedRequiresConfirmation() {
-        composeRule.onNodeWithText("Add").performClick()
+        composeRule.onNodeWithTag("add-task").performClick()
         composeRule.onNodeWithText("What needs doing?").performTextInput("Finish report")
         composeRule.onNodeWithText("Save").performClick()
         composeRule.onNodeWithContentDescription("Mark as done").performClick()
@@ -91,7 +93,7 @@ class TodoAppUiTest {
 
         // Exercise the Urdu UI and persist a right-to-left task title.
         composeRule.onNodeWithText("اردو").performClick()
-        composeRule.onNodeWithText("شامل کریں").performClick()
+        composeRule.onNodeWithTag("add-task").performClick()
         composeRule.onNodeWithText("کیا کرنا ہے؟").performTextInput("مکتب، ۲۰۲۶، ✅")
         composeRule.onNodeWithText("محفوظ کریں").performClick()
         composeRule.onNodeWithText("مکتب، ۲۰۲۶، ✅").assertIsDisplayed()

@@ -19,6 +19,37 @@ import org.junit.Test
 class QuickAddViewModelTest {
 
     @Test
+    fun failedInsertCanBeRetriedWithoutLosingTheDraft() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val attempts = mutableListOf<String>()
+
+        try {
+            val viewModel = QuickAddViewModel { title ->
+                attempts += title
+                if (attempts.size == 1) throw IllegalStateException("Database unavailable")
+            }
+
+            viewModel.save("  Retry this task  ")
+            advanceUntilIdle()
+
+            assertEquals(listOf("Retry this task"), attempts)
+            assertFalse(viewModel.isSaving.value)
+            assertTrue(viewModel.saveFailed.value)
+            assertFalse(viewModel.saved.value)
+
+            viewModel.save("  Retry this task  ")
+            advanceUntilIdle()
+
+            assertEquals(listOf("Retry this task", "Retry this task"), attempts)
+            assertFalse(viewModel.isSaving.value)
+            assertFalse(viewModel.saveFailed.value)
+            assertTrue(viewModel.saved.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun rapidRepeatedSaveCallsSubmitOnlyOneInsert() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val insertStarted = CompletableDeferred<Unit>()
