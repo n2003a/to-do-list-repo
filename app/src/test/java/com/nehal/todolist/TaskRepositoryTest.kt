@@ -147,4 +147,31 @@ class TaskRepositoryTest {
         repository.delete(id)
         assertEquals(5, changeCount)
     }
+
+    @Test
+    fun widgetRefreshFailureDoesNotTurnSuccessfulTaskWritesIntoSaveFailures() = runTest {
+        val refreshFailingRepository = TaskRepository(database.taskDao()) {
+            throw IllegalStateException("Widget refresh failed")
+        }
+
+        val id = refreshFailingRepository.add("Persist this task")
+        assertEquals(
+            listOf("Persist this task"),
+            refreshFailingRepository.activeTasks.first().map { it.title },
+        )
+
+        refreshFailingRepository.edit(id, "Edited task")
+        assertEquals(listOf("Edited task"), refreshFailingRepository.activeTasks.first().map { it.title })
+
+        refreshFailingRepository.complete(id)
+        assertTrue(refreshFailingRepository.activeTasks.first().isEmpty())
+        assertEquals(listOf("Edited task"), refreshFailingRepository.completedTasks.first().map { it.title })
+
+        refreshFailingRepository.restore(id)
+        assertEquals(listOf("Edited task"), refreshFailingRepository.activeTasks.first().map { it.title })
+
+        refreshFailingRepository.delete(id)
+        assertTrue(refreshFailingRepository.activeTasks.first().isEmpty())
+        assertTrue(refreshFailingRepository.completedTasks.first().isEmpty())
+    }
 }
