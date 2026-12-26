@@ -40,7 +40,11 @@
                 android:resource="@xml/todo_widget_info" />
         </receiver>
 
-        <!-- The widget's list adapter. Only the system (which holds BIND_REMOTEVIEWS) can bind to it. -->
+        <receiver
+            android:name=".widget.TodoWidgetActionReceiver"
+            android:exported="false" />
+
+        <!-- The system holds BIND_REMOTEVIEWS, so only an authorized widget host can bind. -->
         <service
             android:name=".widget.TodoWidgetService"
             android:exported="true"

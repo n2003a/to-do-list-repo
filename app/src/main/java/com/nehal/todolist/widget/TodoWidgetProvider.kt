@@ -8,20 +8,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
-import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import com.nehal.todolist.MainActivity
 import com.nehal.todolist.QuickAddActivity
 import com.nehal.todolist.R
-import com.nehal.todolist.data.TaskRepository
 import com.nehal.todolist.i18n.Strings
 import com.nehal.todolist.settings.SettingsStore
 import com.nehal.todolist.settings.ThemeMode
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /**
  * The home screen widget: a scrollable list of tasks, a circle to tick a
@@ -33,40 +27,10 @@ class TodoWidgetProvider : AppWidgetProvider() {
         appWidgetIds.forEach { updateWidget(context, appWidgetManager, it) }
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_ITEM_CLICK) {
-            val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1L)
-            if (taskId >= 0) toggleTask(context, taskId) else openApp(context)
-        }
-        super.onReceive(context, intent)
-    }
-
-    private fun toggleTask(context: Context, taskId: Long) {
-        val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                TaskRepository.get(context).toggle(taskId)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (exception: Exception) {
-                Log.e(TAG, "Could not toggle task $taskId from the widget", exception)
-            } finally {
-                pendingResult.finish()
-            }
-        }
-    }
-
-    private fun openApp(context: Context) {
-        val intent = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        context.startActivity(intent)
-    }
-
     companion object {
         const val ACTION_ITEM_CLICK = "com.nehal.todolist.action.WIDGET_ITEM_CLICK"
         const val EXTRA_TASK_ID = "com.nehal.todolist.extra.TASK_ID"
 
-        private const val TAG = "TodoWidgetProvider"
         private const val COLOR_TEXT_LIGHT = 0xFF1B1B1B.toInt()
         private const val COLOR_TEXT_DARK = 0xFFFFFFFF.toInt()
         private const val COLOR_MUTED_LIGHT = 0xFF6B6B6B.toInt()
@@ -112,11 +76,12 @@ class TodoWidgetProvider : AppWidgetProvider() {
             }
             views.setRemoteAdapter(R.id.widget_list, adapterIntent)
 
-            // One template for the whole list. Each row fills in the task id.
+            // Only this app's widget host PendingIntent can invoke task changes. The target
+            // receiver is private; mutability is required so RemoteViews can fill in the task id.
             val clickTemplate = PendingIntent.getBroadcast(
                 app,
                 widgetId,
-                Intent(app, TodoWidgetProvider::class.java).setAction(ACTION_ITEM_CLICK),
+                Intent(app, TodoWidgetActionReceiver::class.java).setAction(ACTION_ITEM_CLICK),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
             views.setPendingIntentTemplate(R.id.widget_list, clickTemplate)
