@@ -97,11 +97,11 @@ The debug APK is a test build, not the signed release APK. It uses the separate 
 
 `.github/workflows/release.yml` is manual-only and runs from `main`.
 
-- To build and verify a signed APK without publishing it, run **Build and publish signed Android release** with `prepare_signed_apk` enabled and `publish_release` disabled. The signed APK is uploaded as a temporary Actions artifact for review (7 days).
+- To build and verify a signed APK without publishing it, run **Build and publish signed Android release** with `prepare_signed_apk` enabled and `publish_release` disabled. The workflow downloads the published `v1.0.9` APK, verifies signing-certificate continuity and increasing version code, installs v1.0.9, creates a test task, updates to the new signed APK, and confirms that the task survives. It then checks a clean installation. The signed APK is uploaded as a temporary Actions artifact for review (7 days).
 - To publish, explicitly enable both `prepare_signed_apk` and `publish_release`. The second job has `contents: write` permission and is the only job that can create a GitHub Release. The build/signing job has only `contents: read`.
 - Pull requests and ordinary pushes to `main` cannot publish a release.
 
-The repository already has a published `v1.0.9` release with version code `1009`. The new release workflow has its own run counter, so the build offsets that counter from the existing release: its first run produces `v1.0.10` with version code `1010`, and later releases continue increasing. Debug APKs use the separate application ID `com.nehal.todolist.debug`, so they can be installed alongside the production app without replacing its data.
+The repository already has a published `v1.0.9` release with version code `1009`. The new release workflow offsets its run counter from that baseline: run 1 produces `v1.0.10` with version code `1010`. Build-only runs consume run numbers, so later published labels may skip, but version codes always increase. Debug APKs use the separate application ID `com.nehal.todolist.debug`, so they can be installed alongside the production app without replacing its data.
 
 ## Tests
 

@@ -26,6 +26,7 @@ jobs:
     if: ${{ github.ref == 'refs/heads/main' && (inputs.prepare_signed_apk == true || inputs.publish_release == true) }}
     permissions:
       contents: read
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
@@ -93,6 +94,105 @@ jobs:
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
 
+      - name: Download the published v1.0.9 APK for update verification
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/previous"
+          gh release download v1.0.9 --pattern todolist-v1.0.9.apk --dir "$RUNNER_TEMP/previous"
+
+      - name: Verify release version and signing-certificate continuity
+        run: |
+          set -euo pipefail
+          OLD_APK="$RUNNER_TEMP/previous/todolist-v1.0.9.apk"
+          NEW_APK="app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
+          AAPT="$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt"
+          OLD_CERT=$("$APKSIGNER" verify --print-certs "$OLD_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')
+          NEW_CERT=$("$APKSIGNER" verify --print-certs "$NEW_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')
+          OLD_CODE=$("$AAPT" dump badging "$OLD_APK" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p")
+          NEW_CODE=$("$AAPT" dump badging "$NEW_APK" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p")
+          if [ "$OLD_CODE" != "1009" ] || [ -z "$NEW_CODE" ] || [ "$NEW_CODE" -le "$OLD_CODE" ]; then
+            echo "::error::Release version codes are not monotonic from v1.0.9."
+            exit 1
+          fi
+          if [ -z "$OLD_CERT" ] || [ "$OLD_CERT" != "$NEW_CERT" ]; then
+            echo "::error::The new APK does not use the published v1.0.9 signing certificate."
+            exit 1
+          fi
+          echo "Version-code and signing-certificate continuity verified."
+
+      - name: Verify update data preservation and clean installation on Android 12
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 31
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            set -euo pipefail
+            OLD_APK="$RUNNER_TEMP/previous/todolist-v1.0.9.apk"
+            NEW_APK="app/build/outputs/apk/release/app-release.apk"
+            adb install "$OLD_APK"
+            adb shell monkey -p com.nehal.todolist 1
+            python3 - <<'PY'
+            import re
+            import subprocess
+            import time
+            import xml.etree.ElementTree as ET
+
+            def adb(*args):
+                return subprocess.run(
+                    ["adb", *args], check=True, text=True,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                ).stdout
+
+            def nodes():
+                adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
+                xml = adb("exec-out", "cat", "/sdcard/window.xml")
+                return [node.attrib for node in ET.fromstring(xml).iter("node")]
+
+            def find(label, tap=False):
+                deadline = time.monotonic() + 45
+                while time.monotonic() < deadline:
+                    try:
+                        for node in nodes():
+                            if node.get("text") == label or node.get("content-desc") == label:
+                                match = re.search(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                                if match:
+                                    x1, y1, x2, y2 = map(int, match.groups())
+                                    if tap:
+                                        adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+                                        time.sleep(1)
+                                    return True
+                    except (subprocess.CalledProcessError, ET.ParseError):
+                        pass
+                    time.sleep(1)
+                raise RuntimeError(f"UI element not found: {label}")
+
+            find("Add", tap=True)
+            find("What needs doing?", tap=True)
+            adb("shell", "input", "text", "UpdatePersistenceProbe")
+            adb("shell", "input", "keyevent", "4")
+            find("Save", tap=True)
+            find("UpdatePersistenceProbe")
+
+            adb("install", "-r", "app/build/outputs/apk/release/app-release.apk")
+            adb("shell", "am", "force-stop", "com.nehal.todolist")
+            adb("shell", "monkey", "-p", "com.nehal.todolist", "1")
+            find("UpdatePersistenceProbe")
+
+            adb("uninstall", "com.nehal.todolist")
+            adb("install", "app/build/outputs/apk/release/app-release.apk")
+            adb("shell", "monkey", "-p", "com.nehal.todolist", "1")
+            find("No pending tasks. Tap + to add one.")
+            print("Signed update preserved the task; clean installation also succeeded.")
+            PY
+
       - name: Upload the verified signed APK for review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -114,9 +214,10 @@ jobs:
 
   publish-release:
     needs: build-release
-    if: ${{ always() && github.ref == 'refs/heads/main' && inputs.publish_release == true && needs.build-release.result == 'success' }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && inputs.prepare_signed_apk == true && inputs.publish_release == true && needs.build-release.result == 'success' }}
     permissions:
       contents: write
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - name: Download the verified signed APK
