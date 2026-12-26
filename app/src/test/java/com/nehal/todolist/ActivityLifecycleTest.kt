@@ -1,8 +1,5 @@
 package com.nehal.todolist
 
-import androidx.test.core.app.ApplicationProvider
-import com.nehal.todolist.MainActivity
-import com.nehal.todolist.QuickAddActivity
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Test
