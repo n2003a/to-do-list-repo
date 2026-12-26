@@ -7,6 +7,7 @@ import com.nehal.todolist.data.AppDatabase
 import com.nehal.todolist.data.TaskRepository
 import com.nehal.todolist.ui.QuickAddViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
