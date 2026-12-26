@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import com.nehal.todolist.MainActivity
@@ -17,6 +18,7 @@ import com.nehal.todolist.data.TaskRepository
 import com.nehal.todolist.i18n.Strings
 import com.nehal.todolist.settings.SettingsStore
 import com.nehal.todolist.settings.ThemeMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,6 +46,10 @@ class TodoWidgetProvider : AppWidgetProvider() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 TaskRepository.get(context).toggle(taskId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (exception: Exception) {
+                Log.e(TAG, "Could not toggle task $taskId from the widget", exception)
             } finally {
                 pendingResult.finish()
             }
@@ -60,6 +66,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
         const val ACTION_ITEM_CLICK = "com.nehal.todolist.action.WIDGET_ITEM_CLICK"
         const val EXTRA_TASK_ID = "com.nehal.todolist.extra.TASK_ID"
 
+        private const val TAG = "TodoWidgetProvider"
         private const val COLOR_TEXT_LIGHT = 0xFF1B1B1B.toInt()
         private const val COLOR_TEXT_DARK = 0xFFFFFFFF.toInt()
         private const val COLOR_MUTED_LIGHT = 0xFF6B6B6B.toInt()
