@@ -85,7 +85,7 @@ Two separate GitHub Actions workflows keep validation and release publishing apa
 2. Runs `./gradlew testDebugUnitTest` and `./gradlew lintDebug` in the test job.
 3. Builds the debug APK and an unsigned release variant in a separate job.
 4. Runs Compose UI instrumentation tests on an Android 12 emulator.
-5. Builds the debug APK and unsigned release variant without uploading or publishing either APK.
+5. Verifies the debug merged manifest has no INTERNET permission, no Android backup, and no unintended exported activities or receivers.
 
 The jobs run independently. All have read-only repository permissions and do not use
 signing-key secrets. Third-party Actions are pinned to reviewed commit SHAs. The Gradle
@@ -110,9 +110,7 @@ The repository already has a published `v1.0.9` release with version code `1009`
 ## Tests
 
 `app/src/test/java/com/nehal/todolist/` holds the unit tests, which run on a real
-SQLite database through Robolectric. They include `WidgetComponentSecurityTest`, which
-checks that the task-changing widget receiver is private and the adapter service requires
-`BIND_REMOTEVIEWS`.
+SQLite database through Robolectric.
 
 - `TaskRepositoryTest` – adding, editing, completing, restoring and deleting tasks,
   blank titles, the ordering of pending and completed tasks, and the widget refresh
@@ -137,6 +135,24 @@ Run them yourself with:
 ```bash
 ./gradlew testDebugUnitTest lintDebug
 ```
+
+
+## Known build-toolchain security advisory
+
+The current Android Gradle Plugin (`com.android.tools.build:gradle:8.13.2`) brings in
+`org.bouncycastle:bcprov-jdk18on:1.79` through its build-time `builder` dependency.
+CVE-2026-8763 affects Bouncy Castle versions before 1.85 (upstream severity CVSS 9.1,
+Critical). This is a Gradle/Android build-tool dependency, not a dependency declared by
+the app and not a library observed in the APK runtime dependency set. It remains a
+build-host supply-chain risk when the affected certificate-validation code path is used.
+No compatible upstream AGP release with Bouncy Castle 1.85 or newer has been verified
+for this project's toolchain. Do not force an arbitrary Bouncy Castle override into the
+AGP classpath; upgrade when a compatible upstream release resolves it, or validate a
+plugin-classpath override with complete build, lint, UI, signing and install/update tests.
+
+The Daybreak automated security scanner and GitHub security-alert endpoints were not
+available for this repository connection during this review. This review therefore does
+not claim a clean automated vulnerability or secret scan.
 
 ## Project layout
 

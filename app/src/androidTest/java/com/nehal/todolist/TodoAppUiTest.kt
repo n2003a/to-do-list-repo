@@ -90,6 +90,11 @@ class TodoAppUiTest {
         composeRule.onNodeWithText("No pending tasks. Tap + to add one.").assertIsDisplayed()
         composeRule.onNodeWithText("Buy oat milk").assertIsDisplayed()
 
+        composeRule.onNodeWithContentDescription("Delete").performClick()
+        composeRule.onNodeWithText("Delete this task? This cannot be undone.").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithText("Buy oat milk").assertIsDisplayed()
+
         composeRule.onNodeWithContentDescription("Restore").performClick()
         composeRule.onNodeWithText("Buy oat milk").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Delete").performClick()

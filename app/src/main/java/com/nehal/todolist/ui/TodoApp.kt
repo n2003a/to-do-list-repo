@@ -194,7 +194,7 @@ fun TodoApp(settings: SettingsStore) {
                                     dialogSaving = false
                                     editing = task
                                 },
-                                onDelete = { viewModel.delete(task.id) },
+                                onDelete = { taskPendingDelete = task },
                             )
                         }
                         item {
