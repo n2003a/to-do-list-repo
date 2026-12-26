@@ -1,58 +1,55 @@
 package com.nehal.todolist
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
-import com.nehal.todolist.data.AppDatabase
-import com.nehal.todolist.data.TaskRepository
 import com.nehal.todolist.ui.QuickAddViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
 class QuickAddViewModelTest {
 
     @Test
-    fun rapidRepeatedSaveCallsInsertOnlyOneTask() = runTest {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+    fun rapidRepeatedSaveCallsSubmitOnlyOneInsert() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val insertStarted = CompletableDeferred<Unit>()
+        val allowInsertToFinish = CompletableDeferred<Unit>()
+        val savedTitles = mutableListOf<String>()
 
         try {
-            val viewModel = QuickAddViewModel(TaskRepository(database.taskDao()))
+            val viewModel = QuickAddViewModel { title ->
+                insertStarted.complete(Unit)
+                allowInsertToFinish.await()
+                savedTitles += title
+            }
 
-            viewModel.save("Add this once")
-            viewModel.save("Add this once")
+            viewModel.save(" Add this once ")
+            viewModel.save("Add this twice")
 
             assertTrue(viewModel.isSaving.value)
+            runCurrent()
+            assertTrue(insertStarted.isCompleted)
+            assertEquals(0, savedTitles.size)
+            assertTrue(viewModel.isSaving.value)
+
+            allowInsertToFinish.complete(Unit)
             advanceUntilIdle()
 
             assertFalse(viewModel.isSaving.value)
             assertTrue(viewModel.saved.value)
-            assertEquals(
-                listOf("Add this once"),
-                TaskRepository(database.taskDao()).activeTasks.first().map { it.title },
-            )
+            assertFalse(viewModel.saveFailed.value)
+            assertEquals(listOf("Add this once"), savedTitles)
         } finally {
             Dispatchers.resetMain()
-            database.close()
         }
     }
 }
