@@ -53,6 +53,21 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun emptyAndWhitespaceOnlyTaskTitlesAreRejected() = runTest {
+        val invalidTitles = listOf("", " ", "   ", "\n\t  \r")
+        invalidTitles.forEach { title ->
+            try {
+                repository.add(title)
+                fail("A blank title should be rejected")
+            } catch (expected: IllegalArgumentException) {
+                // expected
+            }
+        }
+        assertTrue(repository.activeTasks.first().isEmpty())
+        assertEquals(0, changeCount)
+    }
+
+    @Test
     fun addTaskTrimsSpacesAndRejectsBlank() = runTest {
         repository.add("   Walk the dog   ")
         assertEquals("Walk the dog", repository.activeTasks.first()[0].title)
@@ -63,6 +78,49 @@ class TaskRepositoryTest {
             // expected
         }
         assertEquals(1, repository.activeTasks.first().size)
+    }
+
+    @Test
+    fun addTaskPreservesArabicBengaliHindiEmojiAndPunctuation() = runTest {
+        val titles = listOf(
+            "مراجعة الدرس وحفظ الملاحظات",
+            "বাংলা বই পড়া ও নোট লেখা",
+            "हिंदी में लेख पढ़ना और नोट बनाना",
+            "Review: "quoted" text, O'Reilly, 50%_done; ✅ 📚",
+        )
+
+        titles.forEach { repository.add(it) }
+
+        assertEquals(titles, repository.activeTasks.first().map { it.title })
+    }
+
+    @Test
+    fun veryLongTaskTitleCanBeAddedAndEdited() = runTest {
+        val longTitle = "مرحبا-Task-📚".repeat(2_000)
+        val id = repository.add(longTitle)
+
+        assertEquals(longTitle, repository.activeTasks.first().single().title)
+
+        val editedTitle = "বাংলা-" + "x".repeat(20_000)
+        repository.edit(id, editedTitle)
+
+        assertEquals(editedTitle, repository.activeTasks.first().single().title)
+    }
+
+    @Test
+    fun editTrimsSpacesAndRejectsBlankWithoutChangingExistingTitle() = runTest {
+        val id = repository.add("Original title")
+        repository.edit(id, "  Updated title  ")
+        assertEquals("Updated title", repository.activeTasks.first().single().title)
+
+        try {
+            repository.edit(id, "  \n ")
+            fail("A blank replacement title should be rejected")
+        } catch (expected: IllegalArgumentException) {
+            // expected
+        }
+
+        assertEquals("Updated title", repository.activeTasks.first().single().title)
     }
 
     @Test
@@ -92,6 +150,18 @@ class TaskRepositoryTest {
         repository.delete(id)
         assertTrue(repository.activeTasks.first().isEmpty())
         assertTrue(repository.completedTasks.first().isEmpty())
+    }
+
+    @Test
+    fun deleteCompletedTaskRemovesItFromCompletedList() = runTest {
+        val id = repository.add("Completed then deleted")
+        repository.complete(id)
+        assertEquals(1, repository.completedTasks.first().size)
+
+        repository.delete(id)
+
+        assertTrue(repository.completedTasks.first().isEmpty())
+        assertTrue(repository.activeTasks.first().isEmpty())
     }
 
     @Test
@@ -127,6 +197,19 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun completedTasksAreOrderedNewestFirst() = runTest {
+        val firstId = repository.add("First completed")
+        val secondId = repository.add("Second completed")
+        repository.complete(firstId)
+        repository.complete(secondId)
+
+        assertEquals(
+            listOf("Second completed", "First completed"),
+            repository.completedTasks.first().map { it.title },
+        )
+    }
+
+    @Test
     fun toggleTicksAndUnticksWithoutLosingTheTask() = runTest {
         val id = repository.add("First")
         repository.add("Second")
@@ -136,6 +219,13 @@ class TaskRepositoryTest {
         assertTrue(ticked[0].isDone)
         repository.toggle(id)
         assertFalse(database.taskDao().allTasks()[0].isDone)
+    }
+
+    @Test
+    fun togglingUnknownTaskDoesNotRefreshWidget() = runTest {
+        repository.toggle(-1L)
+        assertEquals(0, changeCount)
+        assertTrue(repository.activeTasks.first().isEmpty())
     }
 
     @Test
