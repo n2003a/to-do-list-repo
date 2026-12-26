@@ -50,6 +50,20 @@ class TodoAppUiTest {
     }
 
     @Test
+    fun encryptedBackupExportPromptsForPasswordAndRejectsShortPasswords() {
+        composeRule.onNodeWithContentDescription("Theme").performClick()
+        composeRule.onNodeWithText("Export encrypted backup").performClick()
+        composeRule.onNodeWithText("Protect your backup").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("backup-password").performTextInput("short")
+        composeRule.onNodeWithTag("backup-password-confirm").performTextInput("short")
+        composeRule.onNodeWithText("Continue").performClick()
+        composeRule.onNodeWithText("Use a password with at least 12 characters.").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Cancel").performClick()
+    }
+
+    @Test
     fun clearCompletedRequiresConfirmation() {
         composeRule.onNodeWithTag("add-task").performClick()
         composeRule.onNodeWithText("What needs doing?").performTextInput("Finish report")

@@ -35,6 +35,22 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun installationIdentityPersistsAcrossSettingsStoreInstances() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
+
+        try {
+            val first = SettingsStore(context).installationId
+            val second = SettingsStore(context).installationId
+            assertEquals(first, second)
+            assertEquals(36, first.length)
+        } finally {
+            preferences.edit().clear().commit()
+        }
+    }
+
+    @Test
     fun missingOrUnknownStoredValuesUseSafeDefaults() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)

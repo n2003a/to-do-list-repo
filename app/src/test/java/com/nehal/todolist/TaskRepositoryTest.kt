@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nehal.todolist.data.AppDatabase
 import com.nehal.todolist.data.TaskRepository
+import com.nehal.todolist.data.TaskBackup
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -236,6 +237,91 @@ class TaskRepositoryTest {
         repository.restore(id)
         repository.delete(id)
         assertEquals(5, changeCount)
+    }
+
+    @Test
+    fun mergingForeignBackupKeepsLocalTasksAndUpdatesPreviouslyImportedRows() = runTest {
+        val localId = repository.add("Keep this local task")
+        val original = Task(
+            id = 1L,
+            title = "Imported task",
+            createdAt = 1_700_000_000_000L,
+        )
+        val second = Task(
+            id = 2L,
+            title = "Imported completed task",
+            isDone = true,
+            createdAt = 1_700_000_001_000L,
+            completedAt = 1_700_000_002_000L,
+        )
+
+        repository.importBackup(
+            backup = TaskBackup("source-installation-A", listOf(original, second)),
+            localInstallationId = "local-installation-B",
+            replaceExisting = false,
+        )
+
+        var all = database.taskDao().allTasks()
+        assertEquals(3, all.size)
+        assertEquals("Keep this local task", all.single { it.id == localId }.title)
+        val importedLocalId = all.single { it.title == "Imported task" }.id
+        assertTrue(importedLocalId != original.id)
+
+        repository.importBackup(
+            backup = TaskBackup(
+                "source-installation-A",
+                listOf(original.copy(title = "Updated imported task"), second),
+            ),
+            localInstallationId = "local-installation-B",
+            replaceExisting = false,
+        )
+
+        all = database.taskDao().allTasks()
+        assertEquals(3, all.size)
+        assertEquals("Keep this local task", all.single { it.id == localId }.title)
+        assertEquals(importedLocalId, all.single { it.title == "Updated imported task" }.id)
+    }
+
+    @Test
+    fun replacingWithForeignBackupRemovesCurrentTasksAndRemainsReimportable() = runTest {
+        repository.add("Remove this local task")
+        val first = Task(id = 10, title = "Backup task", createdAt = 1_700_000_000_000L)
+
+        repository.importBackup(
+            backup = TaskBackup("source-installation-C", listOf(first)),
+            localInstallationId = "local-installation-B",
+            replaceExisting = true,
+        )
+        assertEquals(listOf("Backup task"), database.taskDao().allTasks().map { it.title })
+        val importedLocalId = database.taskDao().allTasks().single().id
+
+        repository.importBackup(
+            backup = TaskBackup("source-installation-C", listOf(first.copy(title = "Updated from backup"))),
+            localInstallationId = "local-installation-B",
+            replaceExisting = false,
+        )
+        val restored = database.taskDao().allTasks()
+        assertEquals(1, restored.size)
+        assertEquals(importedLocalId, restored.single().id)
+        assertEquals("Updated from backup", restored.single().title)
+    }
+
+    @Test
+    fun importingOwnInstallationBackupRestoresOriginalTaskIds() = runTest {
+        val id = repository.add("Original task")
+        val snapshot = TaskBackup(
+            sourceInstallationId = "local-installation",
+            tasks = listOf(Task(id = id, title = "Restored title", createdAt = 1_700_000_000_000L)),
+        )
+
+        repository.importBackup(
+            backup = snapshot,
+            localInstallationId = "local-installation",
+            replaceExisting = false,
+        )
+
+        assertEquals(id, database.taskDao().allTasks().single().id)
+        assertEquals("Restored title", database.taskDao().allTasks().single().title)
     }
 
     @Test
