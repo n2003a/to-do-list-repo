@@ -122,8 +122,8 @@ object EncryptedTaskBackupCodec {
     }
 
     private fun validatePassword(password: CharArray) {
-        require(password.size in MIN_PASSWORD_LENGTH..1024) {
-            "Backup password must be between $MIN_PASSWORD_LENGTH and 1024 characters"
+        require(password.size in MIN_PASSWORD_LENGTH..1024 && password.any { !it.isWhitespace() }) {
+            "Use a non-blank backup password of at least $MIN_PASSWORD_LENGTH characters"
         }
     }
 
@@ -194,8 +194,8 @@ object EncryptedTaskBackupCodec {
                 out.writeLong(task.createdAt)
                 out.writeBoolean(task.completedAt != null)
                 task.completedAt?.let(out::writeLong)
-                require(bytes.size() <= MAX_BACKUP_BYTES - HEADER_BYTES - TAG_BYTES) {
-                    "Backup is too large"
+                if (bytes.size() > MAX_BACKUP_BYTES - HEADER_BYTES - TAG_BYTES) {
+                    throw TaskBackupTooLargeException()
                 }
             }
         }
@@ -238,7 +238,8 @@ object EncryptedTaskBackupCodec {
 
     private fun writeString(output: DataOutputStream, value: String, maxBytes: Int) {
         val bytes = value.toByteArray(StandardCharsets.UTF_8)
-        require(bytes.isNotEmpty() && bytes.size <= maxBytes) { "Text value is empty or too large" }
+        require(bytes.isNotEmpty()) { "Text value is empty" }
+        if (bytes.size > maxBytes) throw TaskBackupTooLargeException()
         output.writeInt(bytes.size)
         output.write(bytes)
     }
