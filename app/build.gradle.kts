@@ -7,9 +7,10 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// On GitHub Actions every run gets the next run number, so each release APK has a
-// higher version code than the one before and installs as an update.
+// v1.0.9 (versionCode 1009) is already published. The release workflow has its own
+// run counter, so offset it from that existing release to keep version codes monotonic.
 val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+val versionNumber = 9 + ciRunNumber
 
 android {
     namespace = "com.nehal.todolist"
@@ -19,8 +20,8 @@ android {
         applicationId = "com.nehal.todolist"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1000 + ciRunNumber
-        versionName = "1.0.$ciRunNumber"
+        versionCode = 1009 + ciRunNumber
+        versionName = "1.0.$versionNumber"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -39,6 +40,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep test builds separate from the production app and its private task database.
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")

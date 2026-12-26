@@ -82,7 +82,7 @@ Two separate GitHub Actions workflows keep validation and release publishing apa
 
 The test and debug-build jobs run independently, so a test failure does not prevent the debug APK from being built. This workflow has read-only repository permissions, does not use the signing-key secrets, and cannot publish a GitHub Release.
 
-The debug APK is a test build, not the signed release APK.
+The debug APK is a test build, not the signed release APK. It uses the separate `com.nehal.todolist.debug` package name.
 
 ### Publishing a release
 
@@ -94,7 +94,7 @@ The debug APK is a test build, not the signed release APK.
 
 The release workflow only proceeds when it is dispatched from `main` and `confirm_release` is true. It is the only workflow with release signing secrets and `contents: write` permission. Pull requests and ordinary pushes to `main` do not publish releases.
 
-The version code is `1000 + the release workflow run number`, so each published release has a higher version code than the previous one. (Locally, without GitHub, the version code stays at 1000.)
+The repository already has a published `v1.0.9` release with version code `1009`. The new release workflow has its own run counter, so the build offsets that counter from the existing release: its first run produces `v1.0.10` with version code `1010`, and later releases continue increasing. Debug APKs use the separate application ID `com.nehal.todolist.debug`, so they can be installed alongside the production app without replacing its data.
 
 ## Tests
 

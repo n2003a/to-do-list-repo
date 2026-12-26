@@ -38,6 +38,23 @@ class TodoAppUiTest {
     }
 
     @Test
+    fun clearCompletedRequiresConfirmation() {
+        composeRule.onNodeWithText("Add").performClick()
+        composeRule.onNodeWithText("What needs doing?").performTextInput("Finish report")
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.onNodeWithContentDescription("Mark as done").performClick()
+
+        composeRule.onNodeWithText("Clear completed").performClick()
+        composeRule.onNodeWithText("Delete all completed tasks? This cannot be undone.").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithText("Finish report").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Clear completed").performClick()
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.onNodeWithText("No completed tasks yet.").assertIsDisplayed()
+    }
+
+    @Test
     fun taskFlowSupportsCrudUrduThemeAndActivityRecreation() {
         composeRule.onNodeWithText("No pending tasks. Tap + to add one.").assertIsDisplayed()
 
@@ -64,6 +81,12 @@ class TodoAppUiTest {
         composeRule.onNodeWithContentDescription("Restore").performClick()
         composeRule.onNodeWithText("Buy oat milk").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Delete").performClick()
+        composeRule.onNodeWithText("Delete this task? This cannot be undone.").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithText("Buy oat milk").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Delete").performClick()
+        composeRule.onNodeWithText("Delete this task? This cannot be undone.").assertIsDisplayed()
+        composeRule.onNodeWithText("Delete").performClick()
         composeRule.onNodeWithText("No pending tasks. Tap + to add one.").assertIsDisplayed()
 
         // Exercise the Urdu UI and persist a right-to-left task title.

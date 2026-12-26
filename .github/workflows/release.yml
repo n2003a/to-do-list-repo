@@ -10,7 +10,7 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-release
@@ -19,6 +19,8 @@ concurrency:
 jobs:
   release:
     if: ${{ github.ref == 'refs/heads/main' && inputs.confirm_release == true }}
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
@@ -85,7 +87,9 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          TAG="v1.0.${RUN_NUMBER}"
+          VERSION_NUMBER=$((9 + RUN_NUMBER))
+          VERSION_CODE=$((1009 + RUN_NUMBER))
+          TAG="v1.0.${VERSION_NUMBER}"
           APK="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK" ]; then
             echo "::error::Release APK was not produced (was it signed?)."
@@ -98,7 +102,7 @@ jobs:
           cp "$APK" "todolist-${TAG}.apk"
           gh release create "$TAG" "todolist-${TAG}.apk" \
             --title "To-Do List ${TAG}" \
-            --notes "Built from commit ${GITHUB_SHA} by GitHub Actions. Version name 1.0.${RUN_NUMBER}, version code $((1000 + RUN_NUMBER))."
+            --notes "Built from commit ${GITHUB_SHA} by GitHub Actions. Version name 1.0.${VERSION_NUMBER}, version code ${VERSION_CODE}."
 
       - name: Keep the test and lint reports if something failed
         if: failure()

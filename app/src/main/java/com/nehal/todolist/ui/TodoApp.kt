@@ -82,6 +82,8 @@ fun TodoApp(settings: SettingsStore) {
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Task?>(null) }
     var themeMenuOpen by remember { mutableStateOf(false) }
+    var taskPendingDelete by remember { mutableStateOf<Task?>(null) }
+    var confirmingClearCompleted by remember { mutableStateOf(false) }
 
     // A language or theme change also changes how the widget looks.
     LaunchedEffect(language, themeMode) { TodoWidgetProvider.updateAll(context) }
@@ -169,7 +171,7 @@ fun TodoApp(settings: SettingsStore) {
                                     dialogSaving = false
                                     editing = task
                                 },
-                                onDelete = { viewModel.delete(task.id) },
+                                onDelete = { taskPendingDelete = task },
                             )
                         }
                     }
@@ -194,7 +196,7 @@ fun TodoApp(settings: SettingsStore) {
                         }
                         item {
                             TextButton(
-                                onClick = { viewModel.clearCompleted() },
+                                onClick = { confirmingClearCompleted = true },
                                 modifier = Modifier.padding(top = 4.dp),
                             ) {
                                 Text(strings.clearCompleted)
@@ -267,6 +269,44 @@ fun TodoApp(settings: SettingsStore) {
                                 },
                             )
                         }
+                    },
+                )
+            }
+
+            taskPendingDelete?.let { task ->
+                AlertDialog(
+                    onDismissRequest = { taskPendingDelete = null },
+                    title = { Text(strings.confirmDeletion) },
+                    text = { Text(strings.deleteTaskConfirmation) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.delete(task.id)
+                                taskPendingDelete = null
+                            },
+                        ) { Text(strings.delete) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { taskPendingDelete = null }) { Text(strings.cancel) }
+                    },
+                )
+            }
+
+            if (confirmingClearCompleted) {
+                AlertDialog(
+                    onDismissRequest = { confirmingClearCompleted = false },
+                    title = { Text(strings.confirmDeletion) },
+                    text = { Text(strings.clearCompletedConfirmation) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.clearCompleted()
+                                confirmingClearCompleted = false
+                            },
+                        ) { Text(strings.delete) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmingClearCompleted = false }) { Text(strings.cancel) }
                     },
                 )
             }
