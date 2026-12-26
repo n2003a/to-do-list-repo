@@ -2,10 +2,12 @@
 
 A small, private to-do list for Android 12 and newer. It has a scrollable home screen
 widget, works in English and Urdu, and has light and dark themes. Tasks and settings are
-stored locally. The app has no internet permission, account, ads, analytics, cloud backup,
-or Android device-to-device backup. Because backup and transfer are disabled, tasks will
-not automatically move to a new phone and will be lost if the app is uninstalled or its
-app data is cleared. There is no export/import feature yet.
+stored locally. The app does not declare the INTERNET permission and has no account, ads,
+analytics, cloud backup, or Android device-to-device backup. Because backup and transfer
+are disabled, tasks are permanently lost if the app is uninstalled or its app data is
+cleared. There is no export/import feature yet, so do not use this as the only copy of
+important information. Task titles are shown in the home-screen widget and may be visible
+on the launcher; do not put passwords or other secrets in task text.
 
 ## What it does
 
@@ -13,7 +15,8 @@ app data is cleared. There is no export/import feature yet.
 
 - Shows a scrollable list of tasks.
 - Tap the circle next to a task to mark it done. It stays in place with a line through it;
-  tap the circle again to undo. **Clear completed** in the app removes ticked tasks.
+  tap the circle again to undo. **Clear completed** in the app removes ticked tasks after
+  a confirmation.
 - The **+** button opens a small window for adding a task without opening the app.
 - Tap the app name in the widget to open the app.
 - Resize the widget like any other widget: the list gets longer or shorter with it.
@@ -23,9 +26,10 @@ app data is cleared. There is no export/import feature yet.
 
 - Add a task with the **+** button.
 - Tap a task's title to edit it.
-- Delete a task with the bin button.
+- Delete a task with the bin button and confirm the deletion in the dialog.
 - Tick a task with the circle button; it moves to the **Completed** section.
-- Restore a completed task with the ↻ button, or delete all completed tasks.
+- Restore a completed task with the ↻ button, or delete all completed tasks after a
+  confirmation.
 - Unfinished tasks stay in the list until you complete them (or delete them).
 - Switch language with the button in the top bar (English ⇄ اردو).
 - Pick Light, Dark or System in the settings button in the top bar.
@@ -77,29 +81,34 @@ Two separate GitHub Actions workflows keep validation and release publishing apa
 
 1. Sets up Java 17, the Android SDK and Gradle.
 2. Runs `./gradlew testDebugUnitTest` and `./gradlew lintDebug` in the test job.
-3. Builds `app-debug.apk` with `./gradlew assembleDebug` in a separate job.
-4. Uploads the debug APK as the `todolist-debug-apk` Actions artifact for 14 days.
+3. Builds the debug APK and an unsigned release variant in a separate job.
+4. Runs Compose UI instrumentation tests on an Android 12 emulator.
+5. Uploads the debug APK as the `todolist-debug-apk` Actions artifact for 14 days.
 
-The test and debug-build jobs run independently, so a test failure does not prevent the debug APK from being built. This workflow has read-only repository permissions, does not use the signing-key secrets, and cannot publish a GitHub Release.
+The jobs run independently. All have read-only repository permissions and do not use
+signing-key secrets. Third-party Actions are pinned to reviewed commit SHAs. The Gradle
+Wrapper distribution checksum is pinned and the Gradle setup Action validates the Wrapper
+JAR. Maven Central has a mirror configured before the direct Central fallback to reduce
+CI failures caused by rate limiting.
 
 The debug APK is a test build, not the signed release APK. It uses the separate `com.nehal.todolist.debug` package name.
 
 ### Publishing a release
 
-`.github/workflows/release.yml` is manual-only. To publish a release:
+`.github/workflows/release.yml` is manual-only and runs from `main`.
 
-1. Open **Actions** → **Publish signed Android release** → **Run workflow**.
-2. Select the `main` branch and tick `confirm_release`.
-3. The workflow reruns unit tests and lint, signs the release APK using `SIGNING_KEY_1` and `SIGNING_KEY_2`, then publishes it on GitHub Releases as `v1.0.<run number>`.
-
-The release workflow only proceeds when it is dispatched from `main` and `confirm_release` is true. It is the only workflow with release signing secrets and `contents: write` permission. Pull requests and ordinary pushes to `main` do not publish releases.
+- To build and verify a signed APK without publishing it, run **Build and publish signed Android release** with `prepare_signed_apk` enabled and `publish_release` disabled. The signed APK is uploaded as a temporary Actions artifact for review (7 days).
+- To publish, explicitly enable both `prepare_signed_apk` and `publish_release`. The second job has `contents: write` permission and is the only job that can create a GitHub Release. The build/signing job has only `contents: read`.
+- Pull requests and ordinary pushes to `main` cannot publish a release.
 
 The repository already has a published `v1.0.9` release with version code `1009`. The new release workflow has its own run counter, so the build offsets that counter from the existing release: its first run produces `v1.0.10` with version code `1010`, and later releases continue increasing. Debug APKs use the separate application ID `com.nehal.todolist.debug`, so they can be installed alongside the production app without replacing its data.
 
 ## Tests
 
 `app/src/test/java/com/nehal/todolist/` holds the unit tests, which run on a real
-SQLite database through Robolectric:
+SQLite database through Robolectric. They include `WidgetComponentSecurityTest`, which
+checks that the task-changing widget receiver is private and the adapter service requires
+`BIND_REMOTEVIEWS`.
 
 - `TaskRepositoryTest` – adding, editing, completing, restoring and deleting tasks,
   blank titles, the ordering of pending and completed tasks, and the widget refresh
@@ -127,8 +136,9 @@ app/src/main/java/com/nehal/todolist/
   settings/SettingsStore.kt  language and theme, saved in SharedPreferences
   ui/TodoApp.kt              the Compose screen (pending and completed lists)
   ui/TaskViewModel.kt        the screen's state
-  widget/TodoWidgetProvider.kt   AppWidgetProvider: draws the widget, handles taps
-  widget/TodoWidgetService.kt    RemoteViewsService + factory: fills the scrollable list
+  widget/TodoWidgetProvider.kt       exported Android widget-update receiver and widget renderer
+  widget/TodoWidgetActionReceiver.kt private receiver for task-changing widget clicks
+  widget/TodoWidgetService.kt        RemoteViewsService + factory for the scrollable list
 app/src/main/res/
   layout/widget_todo.xml          widget layout (list, + button, empty text)
   layout/widget_todo_item.xml     one task row (circle + title)
@@ -150,7 +160,7 @@ These checks require an Android phone and are not covered by the GitHub Actions 
 6. **+ in widget** – tap + on the widget, add a task, and check it appears in the
    widget straight away.
 7. **Edit** – tap a task's title in the app, change it, save.
-8. **Delete** – tap the bin button on a task; it is gone from both lists.
+8. **Delete** – tap the bin button, cancel once, then confirm; verify the task disappears.
 9. **Restore** – tap the ↻ button on a completed task; it goes back to Pending.
 10. **Urdu** – tap اردو in the top bar. The screen turns right to left and the widget
     turns right to left too. Tap English to switch back.
@@ -164,5 +174,6 @@ These checks require an Android phone and are not covered by the GitHub Actions 
 15. **App update test** – when a newer release appears, install it over the old one
     (do not uninstall): the tasks must still be there and the version number must go
     up (Settings → Apps → To-Do List → App info).
-16. **No internet** – in Settings → Apps → To-Do List → Permissions, there should be
-    no internet permission listed.
+16. **Network permission** – inspect the APK merged manifest and confirm that
+    `android.permission.INTERNET` is not declared. INTERNET is not a runtime permission
+    displayed in Android Settings.
