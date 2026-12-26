@@ -4,11 +4,10 @@ A local-only to-do list for Android 12 and newer. Tasks and settings are stored 
 Android app-private storage. The database is not separately encrypted by the app; it
 relies on Android's application sandbox and device encryption. The app does not declare
 the INTERNET permission and has no account, ads, analytics, cloud backup, or Android
-device-to-device backup. Because backup and transfer are disabled, tasks are permanently
-lost if the app is uninstalled or its app data is cleared. There is no export/import
-feature yet, so do not use this as the only copy of important information. Task titles
-are shown in the home-screen widget and may be visible on the launcher; do not put
-passwords or other secrets in task text.
+device-to-device backup. Users can manually export an encrypted task backup to a
+location they choose. Without such a backup, tasks are permanently lost if the app is
+uninstalled or its app data is cleared. Task titles are shown in the home-screen widget
+and may be visible on the launcher; do not put passwords or other secrets in task text.
 
 ## What it does
 
@@ -34,6 +33,36 @@ passwords or other secrets in task text.
 - Unfinished tasks stay in the list until you complete them (or delete them).
 - Switch language with the button in the top bar (English ⇄ اردو).
 - Pick Light, Dark or System in the settings button in the top bar.
+- Export and restore password-encrypted task backups from the settings menu.
+
+## Encrypted backup and restore
+
+Use the settings button in the top bar, then choose **Export encrypted backup** or
+**Import encrypted backup**. Backups contain task titles, completion state and task
+timestamps. They do not include the app's language or theme preferences.
+
+**Export:** enter a password of at least 12 characters twice, then choose a destination
+in Android's system document picker. The app encrypts the backup before writing it.
+The app does not save the password. Keep it separately and remember it: a forgotten
+password cannot be recovered, and the backup cannot be decrypted without it.
+
+**Import:** enter the backup password and choose the `.tdbackup` file. The app checks
+the file's authentication tag and validates the complete task list before showing an
+import preview. No database rows are changed before you choose an action.
+
+- **Merge** keeps other local tasks and updates tasks previously imported from the same
+  backup source. Repeated imports from that source do not create duplicate rows.
+- **Replace all** requires a second confirmation and deletes the current task list before
+  restoring the selected backup.
+
+The backup file is encrypted with AES-256-GCM. Its key is derived from the password
+using PBKDF2-HMAC-SHA256 with a random salt and 600,000 iterations. The app never sends
+the backup to a server. You may choose a cloud drive in Android's document picker, but
+that is an explicit user-selected file destination, not automatic app backup.
+
+Android backup and device-to-device transfer remain disabled. Make and store a backup
+yourself before uninstalling, clearing app data, or changing phones. Keep the password
+separate from the backup file.
 
 ## Getting the APK
 
@@ -124,6 +153,10 @@ SQLite database through Robolectric.
 - `SettingsStoreTest` – language and theme preferences persist.
 - `WidgetComponentSecurityTest` – widget components are private/protected, Android
   backup is disabled, and the app does not request Internet access.
+- `EncryptedTaskBackupCodecTest` – encrypted round trips, Unicode task titles, wrong
+  passwords, tampering, malformed files, empty backups and password handling.
+- `TaskBackupMigrationTest` – version-1 task data survives the version-2 backup-identity
+  table migration.
 
 `app/src/androidTest/java/com/nehal/todolist/TodoAppUiTest.kt` runs on the Android 12
 emulator and covers the user-facing task flow, deletion confirmations, Urdu entry,
