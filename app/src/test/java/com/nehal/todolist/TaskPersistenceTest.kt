@@ -23,20 +23,22 @@ class TaskPersistenceTest {
         val databaseName = "persistence-test.db"
         context.deleteDatabase(databaseName)
 
-        var database: AppDatabase? = null
+        var openDatabase: AppDatabase? = null
         try {
-            database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
-            var repository = TaskRepository(database.taskDao())
+            val firstDatabase = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            openDatabase = firstDatabase
+            var repository = TaskRepository(firstDatabase.taskDao())
 
             val pendingId = repository.add("Survive a restart")
             val completedId = repository.add("বাংলা، اردو، हिन्दी، ✅")
             repository.complete(completedId)
             repository.edit(pendingId, "Edited before restart")
-            database.close()
-            database = null
+            firstDatabase.close()
+            openDatabase = null
 
-            database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
-            repository = TaskRepository(database.taskDao())
+            val reopenedDatabase = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            openDatabase = reopenedDatabase
+            repository = TaskRepository(reopenedDatabase.taskDao())
 
             assertEquals(
                 listOf("Edited before restart"),
@@ -48,7 +50,7 @@ class TaskPersistenceTest {
             )
             assertEquals(completedId, repository.completedTasks.first().single().id)
         } finally {
-            database?.close()
+            openDatabase?.close()
             context.deleteDatabase(databaseName)
         }
     }
