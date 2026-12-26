@@ -73,6 +73,7 @@ fun TodoApp(settings: SettingsStore) {
     val actionFailureCount by viewModel.actionFailureCount.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var dialogSaveFailed by remember { mutableStateOf(false) }
+    var dialogSaving by remember { mutableStateOf(false) }
 
     LaunchedEffect(actionFailureCount, strings.actionFailed) {
         if (actionFailureCount > 0) snackbarHostState.showSnackbar(strings.actionFailed)
@@ -140,6 +141,7 @@ fun TodoApp(settings: SettingsStore) {
                     ExtendedFloatingActionButton(
                         onClick = {
                             dialogSaveFailed = false
+                            dialogSaving = false
                             adding = true
                         },
                         icon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -164,6 +166,7 @@ fun TodoApp(settings: SettingsStore) {
                                 onToggle = { viewModel.complete(task.id) },
                                 onEdit = {
                                     dialogSaveFailed = false
+                                    dialogSaving = false
                                     editing = task
                                 },
                                 onDelete = { viewModel.delete(task.id) },
@@ -183,6 +186,7 @@ fun TodoApp(settings: SettingsStore) {
                                 onToggle = { viewModel.restore(task.id) },
                                 onEdit = {
                                     dialogSaveFailed = false
+                                    dialogSaving = false
                                     editing = task
                                 },
                                 onDelete = { viewModel.delete(task.id) },
@@ -206,17 +210,29 @@ fun TodoApp(settings: SettingsStore) {
                     initial = "",
                     strings = strings,
                     saveFailed = dialogSaveFailed,
+                    isSaving = dialogSaving,
                     onDismiss = {
-                        adding = false
-                        dialogSaveFailed = false
+                        if (!dialogSaving) {
+                            adding = false
+                            dialogSaveFailed = false
+                        }
                     },
                     onSave = { title ->
-                        dialogSaveFailed = false
-                        viewModel.add(
-                            title,
-                            onSuccess = { adding = false },
-                            onFailure = { dialogSaveFailed = true },
-                        )
+                        if (!dialogSaving) {
+                            dialogSaveFailed = false
+                            dialogSaving = true
+                            viewModel.add(
+                                title,
+                                onSuccess = {
+                                    dialogSaving = false
+                                    adding = false
+                                },
+                                onFailure = {
+                                    dialogSaving = false
+                                    dialogSaveFailed = true
+                                },
+                            )
+                        }
                     },
                 )
             }
@@ -227,18 +243,30 @@ fun TodoApp(settings: SettingsStore) {
                     initial = task.title,
                     strings = strings,
                     saveFailed = dialogSaveFailed,
+                    isSaving = dialogSaving,
                     onDismiss = {
-                        editing = null
-                        dialogSaveFailed = false
+                        if (!dialogSaving) {
+                            editing = null
+                            dialogSaveFailed = false
+                        }
                     },
                     onSave = { title ->
-                        dialogSaveFailed = false
-                        viewModel.edit(
-                            task.id,
-                            title,
-                            onSuccess = { editing = null },
-                            onFailure = { dialogSaveFailed = true },
-                        )
+                        if (!dialogSaving) {
+                            dialogSaveFailed = false
+                            dialogSaving = true
+                            viewModel.edit(
+                                task.id,
+                                title,
+                                onSuccess = {
+                                    dialogSaving = false
+                                    editing = null
+                                },
+                                onFailure = {
+                                    dialogSaving = false
+                                    dialogSaveFailed = true
+                                },
+                            )
+                        }
                     },
                 )
             }
@@ -317,12 +345,13 @@ private fun TaskDialog(
     initial: String,
     strings: UiStrings,
     saveFailed: Boolean,
+    isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -331,6 +360,7 @@ private fun TaskDialog(
                     onValueChange = { text = it },
                     placeholder = { Text(strings.taskHint) },
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = !isSaving,
                 )
                 if (saveFailed) {
                     Text(
@@ -347,13 +377,13 @@ private fun TaskDialog(
                     val clean = text.trim()
                     if (clean.isNotEmpty()) onSave(clean)
                 },
-                enabled = text.isNotBlank(),
+                enabled = text.isNotBlank() && !isSaving,
             ) {
                 Text(strings.save)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+            TextButton(onClick = onDismiss, enabled = !isSaving) { Text(strings.cancel) }
         },
     )
 }
