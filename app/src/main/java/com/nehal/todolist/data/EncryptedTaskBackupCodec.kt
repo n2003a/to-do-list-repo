@@ -17,6 +17,7 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 class InvalidTaskBackupException(message: String, cause: Throwable? = null) : IOException(message, cause)
+class TaskBackupTooLargeException : IOException("Backup exceeds the maximum supported size")
 
 /** Versioned password-encrypted task backup format. */
 object EncryptedTaskBackupCodec {
@@ -44,27 +45,27 @@ object EncryptedTaskBackupCodec {
         try {
             validatePassword(password)
             validateInstallationId(backup.sourceInstallationId)
-            require(backup.tasks.size <= MAX_TASKS) { "Too many tasks to back up" }
+            if (backup.tasks.size > MAX_TASKS) throw TaskBackupTooLargeException()
 
             val plaintext = encodePayload(backup)
             try {
                 val encryptedLength = Math.addExact(plaintext.size, TAG_BYTES)
                 val totalLength = Math.addExact(HEADER_BYTES, encryptedLength)
-                require(totalLength <= MAX_BACKUP_BYTES) { "Backup is too large" }
+                if (totalLength > MAX_BACKUP_BYTES) throw TaskBackupTooLargeException()
 
                 val random = SecureRandom()
                 val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
                 val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
                 val header = encodeHeader(salt, nonce, encryptedLength)
-                val key = deriveKey(password, salt)
+                val keyBytes = deriveKey(password, salt)
                 val ciphertext = try {
                     Cipher.getInstance("AES/GCM/NoPadding").run {
-                        init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(TAG_BITS, nonce))
+                        init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(TAG_BITS, nonce))
                         updateAAD(header)
                         doFinal(plaintext)
                     }
                 } finally {
-                    key.encoded?.fill(0)
+                    keyBytes.fill(0)
                 }
                 return try {
                     ByteArrayOutputStream(totalLength).use { output ->
@@ -97,17 +98,17 @@ object EncryptedTaskBackupCodec {
                 throw InvalidTaskBackupException("Invalid encrypted data length")
             }
 
-            val key = deriveKey(password, salt)
+            val keyBytes = deriveKey(password, salt)
             plaintext = try {
                 Cipher.getInstance("AES/GCM/NoPadding").run {
-                    init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, nonce))
+                    init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(TAG_BITS, nonce))
                     updateAAD(header)
                     doFinal(file, HEADER_BYTES, encryptedLength)
                 }
             } catch (badTag: AEADBadTagException) {
                 throw InvalidTaskBackupException("Wrong password or damaged backup", badTag)
             } finally {
-                key.encoded?.fill(0)
+                keyBytes.fill(0)
             }
             return decodePayload(plaintext)
         } catch (invalid: InvalidTaskBackupException) {
@@ -164,16 +165,12 @@ object EncryptedTaskBackupCodec {
         }
     }
 
-    private fun deriveKey(password: CharArray, salt: ByteArray): SecretKeySpec {
+    private fun deriveKey(password: CharArray, salt: ByteArray): ByteArray {
         val spec = PBEKeySpec(password, salt, PBKDF2_ITERATIONS, KEY_BITS)
         return try {
             val encoded = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
                 .generateSecret(spec).encoded
-            try {
-                SecretKeySpec(encoded, "AES")
-            } finally {
-                encoded.fill(0)
-            }
+            encoded
         } finally {
             spec.clearPassword()
         }

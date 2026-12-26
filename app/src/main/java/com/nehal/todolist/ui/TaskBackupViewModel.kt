@@ -13,6 +13,7 @@ import com.nehal.todolist.data.EncryptedTaskBackupCodec
 import com.nehal.todolist.data.InvalidTaskBackupException
 import com.nehal.todolist.data.TaskBackup
 import com.nehal.todolist.data.TaskRepository
+import com.nehal.todolist.data.TaskBackupTooLargeException
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -161,7 +162,7 @@ class TaskBackupViewModel(
 
     private fun mapFailure(failure: Exception): TaskBackupFailure = when (failure) {
         is InvalidTaskBackupException -> TaskBackupFailure.INVALID_OR_WRONG_PASSWORD
-        is BackupFileTooLargeException -> TaskBackupFailure.TOO_LARGE
+        is BackupFileTooLargeException, is TaskBackupTooLargeException -> TaskBackupFailure.TOO_LARGE
         else -> TaskBackupFailure.STORAGE
     }
 
