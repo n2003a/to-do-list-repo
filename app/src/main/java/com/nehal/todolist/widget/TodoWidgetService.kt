@@ -3,6 +3,7 @@ package com.nehal.todolist.widget
 import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -12,6 +13,7 @@ import com.nehal.todolist.data.Task
 import com.nehal.todolist.i18n.AppLanguage
 import com.nehal.todolist.i18n.Strings
 import com.nehal.todolist.settings.SettingsStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
@@ -29,7 +31,14 @@ class TodoWidgetFactory(private val context: Context) : RemoteViewsService.Remot
     override fun onCreate() = Unit
 
     override fun onDataSetChanged() {
-        tasks = runBlocking(Dispatchers.IO) { AppDatabase.get(context).taskDao().allTasks() }
+        tasks = try {
+            runBlocking(Dispatchers.IO) { AppDatabase.get(context).taskDao().allTasks() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (exception: Exception) {
+            Log.e(TAG, "Could not load tasks for the home screen widget", exception)
+            emptyList()
+        }
         language = SettingsStore(context).language
         dark = TodoWidgetProvider.isDarkTheme(context)
     }
@@ -83,6 +92,7 @@ class TodoWidgetFactory(private val context: Context) : RemoteViewsService.Remot
     override fun hasStableIds(): Boolean = true
 
     private companion object {
+        const val TAG = "TodoWidgetService"
         const val COLOR_TEXT_LIGHT = 0xFF1B1B1B.toInt()
         const val COLOR_TEXT_DARK = 0xFFFFFFFF.toInt()
     }
