@@ -23,18 +23,35 @@ class TaskPersistenceTest {
         val databaseName = "persistence-test.db"
         context.deleteDatabase(databaseName)
 
-        var database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
-        var repository = TaskRepository(database.taskDao())
-        repository.add("Survive a restart")
-        val done = repository.add("Also completed")
-        repository.complete(done)
-        database.close()
+        var openDatabase: AppDatabase? = null
+        try {
+            val firstDatabase = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            openDatabase = firstDatabase
+            var repository = TaskRepository(firstDatabase.taskDao())
 
-        database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
-        repository = TaskRepository(database.taskDao())
-        assertEquals(listOf("Survive a restart"), repository.activeTasks.first().map { it.title })
-        assertEquals(listOf("Also completed"), repository.completedTasks.first().map { it.title })
-        database.close()
-        context.deleteDatabase(databaseName)
+            val pendingId = repository.add("Survive a restart")
+            val completedId = repository.add("বাংলা، اردو، हिन्दी، ✅")
+            repository.complete(completedId)
+            repository.edit(pendingId, "Edited before restart")
+            firstDatabase.close()
+            openDatabase = null
+
+            val reopenedDatabase = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            openDatabase = reopenedDatabase
+            repository = TaskRepository(reopenedDatabase.taskDao())
+
+            assertEquals(
+                listOf("Edited before restart"),
+                repository.activeTasks.first().map { it.title },
+            )
+            assertEquals(
+                listOf("বাংলা، اردو، हिन्दी، ✅"),
+                repository.completedTasks.first().map { it.title },
+            )
+            assertEquals(completedId, repository.completedTasks.first().single().id)
+        } finally {
+            openDatabase?.close()
+            context.deleteDatabase(databaseName)
+        }
     }
 }

@@ -11,4 +11,5 @@ captures/
 *.keystore
 keystore.properties
 signing-passwords.txt
+todolist-signing-key.txt
 .kotlin/

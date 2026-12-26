@@ -3,6 +3,7 @@
     android:id="@+id/item_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:minHeight="48dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingTop="4dp"
@@ -10,8 +11,8 @@
 
     <ImageView
         android:id="@+id/item_circle"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:contentDescription="@string/widget_complete_description"
         android:src="@drawable/ic_circle" />
 

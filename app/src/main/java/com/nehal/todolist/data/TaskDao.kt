@@ -2,7 +2,10 @@ package com.nehal.todolist.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -26,6 +29,61 @@ interface TaskDao {
 
     @Insert
     suspend fun insert(task: Task): Long
+
+    @Update
+    suspend fun updateTask(task: Task)
+
+    @Query("DELETE FROM tasks")
+    suspend fun deleteAllTasks()
+
+    @Query(
+        "SELECT * FROM imported_task_origins " +
+            "WHERE sourceInstallationId = :sourceId AND sourceTaskId = :sourceTaskId LIMIT 1",
+    )
+    suspend fun findImportedOrigin(sourceId: String, sourceTaskId: Long): ImportedTaskOrigin?
+
+    @Insert
+    suspend fun insertImportedOrigin(origin: ImportedTaskOrigin)
+
+    /**
+     * Imports atomically. IDs are local auto-increment values, so foreign installations'
+     * task IDs are mapped to local rows instead of being used as global identifiers.
+     * Re-importing the same source updates its mapped rows rather than duplicating them.
+     */
+    @Transaction
+    suspend fun importBackup(
+        tasks: List<Task>,
+        sourceInstallationId: String,
+        localInstallationId: String,
+        replaceExisting: Boolean,
+    ) {
+        if (replaceExisting) deleteAllTasks()
+
+        if (sourceInstallationId == localInstallationId) {
+            // This is a backup made on this installation. Update existing rows without
+            // DELETE/REPLACE semantics, which would cascade-delete foreign-origin mappings.
+            tasks.forEach { task ->
+                if (getById(task.id) == null) insert(task) else updateTask(task)
+            }
+            return
+        }
+
+        tasks.forEach { importedTask ->
+            val existingOrigin = findImportedOrigin(sourceInstallationId, importedTask.id)
+            if (existingOrigin != null) {
+                updateTask(importedTask.copy(id = existingOrigin.localTaskId))
+            } else {
+                val localId = insert(importedTask.copy(id = 0))
+                insertImportedOrigin(
+                    ImportedTaskOrigin(
+                        sourceInstallationId = sourceInstallationId,
+                        sourceTaskId = importedTask.id,
+                        localTaskId = localId,
+                    ),
+                )
+            }
+        }
+    }
 
     @Query("UPDATE tasks SET title = :title WHERE id = :id")
     suspend fun rename(id: Long, title: String)
