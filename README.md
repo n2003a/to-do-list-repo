@@ -1,8 +1,14 @@
 # To-Do List (Android app + home screen widget)
 
-A small, private to-do list for Android 12 and newer. It has a scrollable home screen
-widget, works in English and Urdu, and has light and dark themes. Everything stays on
-the phone: the app has no internet permission, no account, no ads and no analytics.
+A local-only to-do list for Android 12 and newer. Tasks and settings are stored in
+Android app-private storage. The database is not separately encrypted by the app; it
+relies on Android's application sandbox and device encryption. The app does not declare
+the INTERNET permission and has no account, ads, analytics, cloud backup, or Android
+device-to-device backup. Because backup and transfer are disabled, tasks are permanently
+lost if the app is uninstalled or its app data is cleared. There is no export/import
+feature yet, so do not use this as the only copy of important information. Task titles
+are shown in the home-screen widget and may be visible on the launcher; do not put
+passwords or other secrets in task text.
 
 ## What it does
 
@@ -10,7 +16,8 @@ the phone: the app has no internet permission, no account, no ads and no analyti
 
 - Shows a scrollable list of tasks.
 - Tap the circle next to a task to mark it done. It stays in place with a line through it;
-  tap the circle again to undo. **Clear completed** in the app removes ticked tasks.
+  tap the circle again to undo. **Clear completed** in the app removes ticked tasks after
+  a confirmation.
 - The **+** button opens a small window for adding a task without opening the app.
 - Tap the app name in the widget to open the app.
 - Resize the widget like any other widget: the list gets longer or shorter with it.
@@ -20,9 +27,10 @@ the phone: the app has no internet permission, no account, no ads and no analyti
 
 - Add a task with the **+** button.
 - Tap a task's title to edit it.
-- Delete a task with the bin button.
+- Delete a task with the bin button and confirm the deletion in the dialog.
 - Tick a task with the circle button; it moves to the **Completed** section.
-- Restore a completed task with the ↻ button, or delete all completed tasks.
+- Restore a completed task with the ↻ button, or delete all completed tasks after a
+  confirmation.
 - Unfinished tasks stay in the list until you complete them (or delete them).
 - Switch language with the button in the top bar (English ⇄ اردو).
 - Pick Light, Dark or System in the settings button in the top bar.
@@ -46,9 +54,10 @@ GitHub Secrets, not in this repository:
 | `SIGNING_KEY_1` | line 1: the keystore password; after it: the first half of the key, Base64 |
 | `SIGNING_KEY_2` | the second half of the key, Base64 |
 
-The workflow joins the two halves, decodes them into `release.jks` and signs the
-release APK with it (`KEY_ALIAS` is `todolist`). The key is split in two only
-because GitHub's secret box on a phone cut a longer paste short.
+The release workflow joins the two halves, decodes them into `release.jks`, detects
+whether the file is JKS or PKCS#12, validates that format with `keytool`, and passes the
+detected store type to Gradle. It signs the release APK with alias `todolist`. The key is
+split in two only because GitHub's secret box on a phone cut a longer paste short.
 
 To set them: open the repository on GitHub → **Settings** → **Secrets and
 variables** → **Actions** → **New repository secret**, and add both. Use a
@@ -59,39 +68,91 @@ Keep the keystore file `todolist-release-keystore.jks` and its password
 for the same app.
 
 The signing details are read from environment variables in `app/build.gradle.kts`;
-no password or key is written in the code. The keystore file is listed in
-`.gitignore` so it can never be committed by accident.
+no password or key is written in the code. The keystore and `todolist-signing-key.txt` password file are listed in
+`.gitignore` to reduce the risk of committing them by accident. Git does not ignore files
+that are already tracked, so check the repository history before storing either file in
+the project folder.
 
 ## How the build works
 
-`.github/workflows/android.yml` runs on every push to `main`:
+Two separate GitHub Actions workflows keep validation and release publishing apart.
 
-1. Sets up Java 17 and the Android SDK.
-2. Decodes `KEYSTORE_BASE64` into a keystore file in the runner's temporary folder.
-3. Runs `./gradlew testDebugUnitTest` (the unit tests) and `./gradlew lintDebug`.
-4. Runs `./gradlew assembleRelease` and signs the APK with the secrets.
-5. Publishes the APK on GitHub Releases as `v1.0.<run number>`.
+### Pull requests and pushes to `main`
 
-The version code is `1000 + the GitHub run number`, so it goes up on every build and
-Android accepts the new APK as an update of the old one. (Locally, without GitHub,
-the version code stays at 1000.)
+`.github/workflows/android.yml` runs for pull requests targeting `main` and for pushes to `main`:
+
+1. Sets up Java 17, the Android SDK and Gradle.
+2. Runs `./gradlew testDebugUnitTest` and `./gradlew lintDebug` in the test job.
+3. Builds the debug APK and an unsigned release variant in a separate job.
+4. Runs Compose UI instrumentation tests on an Android 12 emulator.
+5. Verifies the debug merged manifest has no INTERNET permission, no Android backup, and no unintended exported activities or receivers.
+
+The jobs run independently. All have read-only repository permissions and do not use
+signing-key secrets. Third-party Actions are pinned to reviewed commit SHAs. The Gradle
+Wrapper distribution checksum is pinned and the Gradle setup Action validates the Wrapper
+JAR. Maven Central has a mirror configured before the direct Central fallback to reduce
+CI failures caused by rate limiting.
+
+The debug APK is a test build, not the signed release APK. It uses the separate `com.nehal.todolist.debug` package name. CI does not distribute it. To build it locally, run `./gradlew assembleDebug`; the APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Publishing a release
+
+`.github/workflows/release.yml` is manual-only and runs from `main`. The build job
+checks out the exact commit SHA that triggered the manual dispatch, rather than a later
+moving `main` branch tip.
+
+- To build and verify a signed APK without publishing it, run **Build and publish signed Android release** with `prepare_signed_apk` enabled and `publish_release` disabled. The workflow downloads the published `v1.0.9` APK, verifies signing-certificate continuity and increasing version code, installs v1.0.9, creates a test task, updates to the new signed APK, and confirms that the task survives. It then checks a clean installation. The signed APK is uploaded as a temporary Actions artifact for review (7 days).
+- To publish, explicitly enable both `prepare_signed_apk` and `publish_release`. The second job has `contents: write` permission and is the only job that can create a GitHub Release. The build/signing job has only `contents: read`.
+- Pull requests and ordinary pushes to `main` cannot publish a release.
+
+The repository already has a published `v1.0.9` release with version code `1009`. The new release workflow offsets its run counter from that baseline: run 1 produces `v1.0.10` with version code `1010`. Build-only runs consume run numbers, so later published labels may skip, but version codes always increase. Debug APKs use the separate application ID `com.nehal.todolist.debug`, so they can be installed alongside the production app without replacing its data.
 
 ## Tests
 
 `app/src/test/java/com/nehal/todolist/` holds the unit tests, which run on a real
-SQLite database through Robolectric:
+SQLite database through Robolectric.
 
 - `TaskRepositoryTest` – adding, editing, completing, restoring and deleting tasks,
   blank titles, the ordering of pending and completed tasks, and the widget refresh
   after every change.
-- `TaskPersistenceTest` – tasks are still there after the database is closed and
-  opened again (a restart).
+- `TaskPersistenceTest` – task records remain after the Room database is closed and
+  reopened in a new database instance; this is a database persistence test, not a
+  full device reboot test.
+- `QuickAddViewModelTest` – duplicate submission protection and retry after a failed
+  save without losing the draft.
+- `ActivityLifecycleTest` – state survives Activity recreation.
+- `SettingsStoreTest` – language and theme preferences persist.
+- `WidgetComponentSecurityTest` – widget components are private/protected, Android
+  backup is disabled, and the app does not request Internet access.
+
+`app/src/androidTest/java/com/nehal/todolist/TodoAppUiTest.kt` runs on the Android 12
+emulator and covers the user-facing task flow, deletion confirmations, Urdu entry,
+theme changes, Activity recreation, and merged-manifest privacy checks (no INTERNET
+permission or Android backup, with only the expected components exported).
 
 Run them yourself with:
 
 ```bash
 ./gradlew testDebugUnitTest lintDebug
 ```
+
+
+## Known build-toolchain security advisory
+
+The current Android Gradle Plugin (`com.android.tools.build:gradle:8.13.2`) brings in
+`org.bouncycastle:bcprov-jdk18on:1.79` through its build-time `builder` dependency.
+CVE-2026-8763 affects Bouncy Castle versions before 1.85 (upstream severity CVSS 9.1,
+Critical). This is a Gradle/Android build-tool dependency, not a dependency declared by
+the app and not a library observed in the APK runtime dependency set. It remains a
+build-host supply-chain risk when the affected certificate-validation code path is used.
+No compatible upstream AGP release with Bouncy Castle 1.85 or newer has been verified
+for this project's toolchain. Do not force an arbitrary Bouncy Castle override into the
+AGP classpath; upgrade when a compatible upstream release resolves it, or validate a
+plugin-classpath override with complete build, lint, UI, signing and install/update tests.
+
+The Daybreak automated security scanner and GitHub security-alert endpoints were not
+available for this repository connection during this review. This review therefore does
+not claim a clean automated vulnerability or secret scan.
 
 ## Project layout
 
@@ -107,8 +168,9 @@ app/src/main/java/com/nehal/todolist/
   settings/SettingsStore.kt  language and theme, saved in SharedPreferences
   ui/TodoApp.kt              the Compose screen (pending and completed lists)
   ui/TaskViewModel.kt        the screen's state
-  widget/TodoWidgetProvider.kt   AppWidgetProvider: draws the widget, handles taps
-  widget/TodoWidgetService.kt    RemoteViewsService + factory: fills the scrollable list
+  widget/TodoWidgetProvider.kt       exported Android widget-update receiver and widget renderer
+  widget/TodoWidgetActionReceiver.kt private receiver for task-changing widget clicks
+  widget/TodoWidgetService.kt        RemoteViewsService + factory for the scrollable list
 app/src/main/res/
   layout/widget_todo.xml          widget layout (list, + button, empty text)
   layout/widget_todo_item.xml     one task row (circle + title)
@@ -117,8 +179,7 @@ app/src/main/res/
 
 ## Phone checklist (not run on a real phone here)
 
-The code builds and the unit tests pass, but no Android phone or emulator was
-available while it was made. Please check these on your phone:
+These checks require an Android phone and are not covered by the GitHub Actions workflow:
 
 1. **Install** – download the newest APK from Releases and install it. The app opens
    with the title "To-Do List".
@@ -131,7 +192,7 @@ available while it was made. Please check these on your phone:
 6. **+ in widget** – tap + on the widget, add a task, and check it appears in the
    widget straight away.
 7. **Edit** – tap a task's title in the app, change it, save.
-8. **Delete** – tap the bin button on a task; it is gone from both lists.
+8. **Delete** – tap the bin button, cancel once, then confirm; verify the task disappears.
 9. **Restore** – tap the ↻ button on a completed task; it goes back to Pending.
 10. **Urdu** – tap اردو in the top bar. The screen turns right to left and the widget
     turns right to left too. Tap English to switch back.
@@ -145,5 +206,6 @@ available while it was made. Please check these on your phone:
 15. **App update test** – when a newer release appears, install it over the old one
     (do not uninstall): the tasks must still be there and the version number must go
     up (Settings → Apps → To-Do List → App info).
-16. **No internet** – in Settings → Apps → To-Do List → Permissions, there should be
-    no internet permission listed.
+16. **Network permission** – inspect the APK merged manifest and confirm that
+    `android.permission.INTERNET` is not declared. INTERNET is not a runtime permission
+    displayed in Android Settings.

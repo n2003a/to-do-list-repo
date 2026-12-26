@@ -3,6 +3,7 @@ package com.nehal.todolist.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -67,10 +71,20 @@ fun TodoApp(settings: SettingsStore) {
 
     val active by viewModel.active.collectAsStateWithLifecycle()
     val completed by viewModel.completed.collectAsStateWithLifecycle()
+    val actionFailureCount by viewModel.actionFailureCount.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var dialogSaveFailed by remember { mutableStateOf(false) }
+    var dialogSaving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(actionFailureCount, strings.actionFailed) {
+        if (actionFailureCount > 0) snackbarHostState.showSnackbar(strings.actionFailed)
+    }
 
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Task?>(null) }
     var themeMenuOpen by remember { mutableStateOf(false) }
+    var taskPendingDelete by remember { mutableStateOf<Task?>(null) }
+    var confirmingClearCompleted by remember { mutableStateOf(false) }
 
     // A language or theme change also changes how the widget looks.
     LaunchedEffect(language, themeMode) { TodoWidgetProvider.updateAll(context) }
@@ -80,11 +94,13 @@ fun TodoApp(settings: SettingsStore) {
     ) {
         ToDoTheme(themeMode) {
             Scaffold(
+                snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     TopAppBar(
                         title = { Text(strings.appName) },
                         actions = {
                             TextButton(
+                                modifier = Modifier.testTag("switch-language"),
                                 onClick = {
                                     settings.updateLanguage(
                                         if (language == AppLanguage.URDU) AppLanguage.ENGLISH else AppLanguage.URDU,
@@ -127,7 +143,12 @@ fun TodoApp(settings: SettingsStore) {
                 },
                 floatingActionButton = {
                     ExtendedFloatingActionButton(
-                        onClick = { adding = true },
+                        modifier = Modifier.testTag("add-task"),
+                        onClick = {
+                            dialogSaveFailed = false
+                            dialogSaving = false
+                            adding = true
+                        },
                         icon = { Icon(Icons.Default.Add, contentDescription = null) },
                         text = { Text(strings.add) },
                     )
@@ -148,8 +169,12 @@ fun TodoApp(settings: SettingsStore) {
                                 strings = strings,
                                 done = false,
                                 onToggle = { viewModel.complete(task.id) },
-                                onEdit = { editing = task },
-                                onDelete = { viewModel.delete(task.id) },
+                                onEdit = {
+                                    dialogSaveFailed = false
+                                    dialogSaving = false
+                                    editing = task
+                                },
+                                onDelete = { taskPendingDelete = task },
                             )
                         }
                     }
@@ -164,13 +189,17 @@ fun TodoApp(settings: SettingsStore) {
                                 strings = strings,
                                 done = true,
                                 onToggle = { viewModel.restore(task.id) },
-                                onEdit = { editing = task },
-                                onDelete = { viewModel.delete(task.id) },
+                                onEdit = {
+                                    dialogSaveFailed = false
+                                    dialogSaving = false
+                                    editing = task
+                                },
+                                onDelete = { taskPendingDelete = task },
                             )
                         }
                         item {
                             TextButton(
-                                onClick = { viewModel.clearCompleted() },
+                                onClick = { confirmingClearCompleted = true },
                                 modifier = Modifier.padding(top = 4.dp),
                             ) {
                                 Text(strings.clearCompleted)
@@ -185,10 +214,30 @@ fun TodoApp(settings: SettingsStore) {
                     title = strings.addTaskTitle,
                     initial = "",
                     strings = strings,
-                    onDismiss = { adding = false },
+                    saveFailed = dialogSaveFailed,
+                    isSaving = dialogSaving,
+                    onDismiss = {
+                        if (!dialogSaving) {
+                            adding = false
+                            dialogSaveFailed = false
+                        }
+                    },
                     onSave = { title ->
-                        viewModel.add(title)
-                        adding = false
+                        if (!dialogSaving) {
+                            dialogSaveFailed = false
+                            dialogSaving = true
+                            viewModel.add(
+                                title,
+                                onSuccess = {
+                                    dialogSaving = false
+                                    adding = false
+                                },
+                                onFailure = {
+                                    dialogSaving = false
+                                    dialogSaveFailed = true
+                                },
+                            )
+                        }
                     },
                 )
             }
@@ -198,10 +247,69 @@ fun TodoApp(settings: SettingsStore) {
                     title = strings.editTaskTitle,
                     initial = task.title,
                     strings = strings,
-                    onDismiss = { editing = null },
+                    saveFailed = dialogSaveFailed,
+                    isSaving = dialogSaving,
+                    onDismiss = {
+                        if (!dialogSaving) {
+                            editing = null
+                            dialogSaveFailed = false
+                        }
+                    },
                     onSave = { title ->
-                        viewModel.edit(task.id, title)
-                        editing = null
+                        if (!dialogSaving) {
+                            dialogSaveFailed = false
+                            dialogSaving = true
+                            viewModel.edit(
+                                task.id,
+                                title,
+                                onSuccess = {
+                                    dialogSaving = false
+                                    editing = null
+                                },
+                                onFailure = {
+                                    dialogSaving = false
+                                    dialogSaveFailed = true
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+
+            taskPendingDelete?.let { task ->
+                AlertDialog(
+                    onDismissRequest = { taskPendingDelete = null },
+                    title = { Text(strings.confirmDeletion) },
+                    text = { Text(strings.deleteTaskConfirmation) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.delete(task.id)
+                                taskPendingDelete = null
+                            },
+                        ) { Text(strings.delete) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { taskPendingDelete = null }) { Text(strings.cancel) }
+                    },
+                )
+            }
+
+            if (confirmingClearCompleted) {
+                AlertDialog(
+                    onDismissRequest = { confirmingClearCompleted = false },
+                    title = { Text(strings.confirmDeletion) },
+                    text = { Text(strings.clearCompletedConfirmation) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.clearCompleted()
+                                confirmingClearCompleted = false
+                            },
+                        ) { Text(strings.delete) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmingClearCompleted = false }) { Text(strings.cancel) }
                     },
                 )
             }
@@ -279,20 +387,32 @@ private fun TaskDialog(
     title: String,
     initial: String,
     strings: UiStrings,
+    saveFailed: Boolean,
+    isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                placeholder = { Text(strings.taskHint) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    placeholder = { Text(strings.taskHint) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isSaving,
+                )
+                if (saveFailed) {
+                    Text(
+                        strings.actionFailed,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         },
         confirmButton = {
             TextButton(
@@ -300,13 +420,13 @@ private fun TaskDialog(
                     val clean = text.trim()
                     if (clean.isNotEmpty()) onSave(clean)
                 },
-                enabled = text.isNotBlank(),
+                enabled = text.isNotBlank() && !isSaving,
             ) {
                 Text(strings.save)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+            TextButton(onClick = onDismiss, enabled = !isSaving) { Text(strings.cancel) }
         },
     )
 }

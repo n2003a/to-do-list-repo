@@ -13,13 +13,9 @@ import android.widget.RemoteViews
 import com.nehal.todolist.MainActivity
 import com.nehal.todolist.QuickAddActivity
 import com.nehal.todolist.R
-import com.nehal.todolist.data.TaskRepository
 import com.nehal.todolist.i18n.Strings
 import com.nehal.todolist.settings.SettingsStore
 import com.nehal.todolist.settings.ThemeMode
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /**
  * The home screen widget: a scrollable list of tasks, a circle to tick a
@@ -29,31 +25,6 @@ class TodoWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { updateWidget(context, appWidgetManager, it) }
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_ITEM_CLICK) {
-            val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1L)
-            if (taskId >= 0) toggleTask(context, taskId) else openApp(context)
-        }
-        super.onReceive(context, intent)
-    }
-
-    private fun toggleTask(context: Context, taskId: Long) {
-        val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                TaskRepository.get(context).toggle(taskId)
-            } finally {
-                pendingResult.finish()
-            }
-        }
-    }
-
-    private fun openApp(context: Context) {
-        val intent = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        context.startActivity(intent)
     }
 
     companion object {
@@ -105,11 +76,12 @@ class TodoWidgetProvider : AppWidgetProvider() {
             }
             views.setRemoteAdapter(R.id.widget_list, adapterIntent)
 
-            // One template for the whole list. Each row fills in the task id.
+            // Only this app's widget host PendingIntent can invoke task changes. The target
+            // receiver is private; mutability is required so RemoteViews can fill in the task id.
             val clickTemplate = PendingIntent.getBroadcast(
                 app,
                 widgetId,
-                Intent(app, TodoWidgetProvider::class.java).setAction(ACTION_ITEM_CLICK),
+                Intent(app, TodoWidgetActionReceiver::class.java).setAction(ACTION_ITEM_CLICK),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
             views.setPendingIntentTemplate(R.id.widget_list, clickTemplate)

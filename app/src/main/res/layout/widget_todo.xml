@@ -25,11 +25,11 @@
 
         <ImageView
             android:id="@+id/widget_add"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="@drawable/widget_add_background"
             android:contentDescription="@string/widget_add_description"
-            android:padding="5dp"
+            android:padding="13dp"
             android:src="@drawable/ic_add" />
     </LinearLayout>
 

@@ -1,0 +1,265 @@
+name: Build and publish signed Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      prepare_signed_apk:
+        description: 'Build and verify a signed APK from the exact main commit that started this workflow, without publishing it.'
+        required: true
+        type: boolean
+        default: false
+      publish_release:
+        description: 'Publish the signed APK as a public GitHub Release. This is the publication approval.'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    if: ${{ github.ref == 'refs/heads/main' && (inputs.prepare_signed_apk == true || inputs.publish_release == true) }}
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the workflow-dispatch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 platform-tools'
+
+      - name: Set up Gradle and validate the Wrapper JAR
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Run unit tests and lint
+        run: ./gradlew testDebugUnitTest lintDebug --stacktrace
+
+      - name: Make the signing key available
+        env:
+          SIGNING_KEY_1: ${{ secrets.SIGNING_KEY_1 }}
+          SIGNING_KEY_2: ${{ secrets.SIGNING_KEY_2 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SIGNING_KEY_1:-}" ] || [ -z "${SIGNING_KEY_2:-}" ]; then
+            echo "::error::The SIGNING_KEY_1 and SIGNING_KEY_2 secrets are missing. See README signing instructions."
+            exit 1
+          fi
+          PASSWORD="$(printf '%s\n' "$SIGNING_KEY_1" | head -n 1 | tr -d '\r')"
+          if [ -z "$PASSWORD" ]; then
+            echo "::error::SIGNING_KEY_1 must contain a non-empty keystore password on line 1."
+            exit 1
+          fi
+          { printf '%s\n' "$SIGNING_KEY_1" | tail -n +2; printf '%s\n' "$SIGNING_KEY_2"; } \
+            | tr -cd 'A-Za-z0-9+/=' > "$RUNNER_TEMP/release.jks.b64"
+          base64 --decode "$RUNNER_TEMP/release.jks.b64" > "$RUNNER_TEMP/release.jks" || {
+            echo "::error::Could not decode the Base64 signing key."
+            exit 1
+          }
+          MAGIC="$(od -An -tx1 -N4 "$RUNNER_TEMP/release.jks" | tr -d '[:space:]')"
+          case "$MAGIC" in
+            feedfeed)
+              KEYSTORE_TYPE=JKS
+              ;;
+            30*)
+              KEYSTORE_TYPE=PKCS12
+              ;;
+            *)
+              echo "::error::The decoded key must be a JKS or PKCS#12 keystore."
+              exit 1
+              ;;
+          esac
+          chmod 600 "$RUNNER_TEMP/release.jks"
+          echo "::add-mask::$PASSWORD"
+          keytool -list -storetype "$KEYSTORE_TYPE" -keystore "$RUNNER_TEMP/release.jks" -storepass "$PASSWORD" -alias todolist >/dev/null
+          echo "KEYSTORE_TYPE=$KEYSTORE_TYPE" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=todolist" >> "$GITHUB_ENV"
+
+      - name: Build the signed release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Verify the signed release APK
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
+          test -f "$APK"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Download the published v1.0.9 APK for update verification
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/previous"
+          gh release download v1.0.9 --pattern todolist-v1.0.9.apk --dir "$RUNNER_TEMP/previous"
+
+      - name: Verify release version and signing-certificate continuity
+        run: |
+          set -euo pipefail
+          OLD_APK="$RUNNER_TEMP/previous/todolist-v1.0.9.apk"
+          NEW_APK="app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
+          AAPT="$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt"
+          OLD_CERT=$("$APKSIGNER" verify --print-certs "$OLD_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')
+          NEW_CERT=$("$APKSIGNER" verify --print-certs "$NEW_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')
+          OLD_CODE=$("$AAPT" dump badging "$OLD_APK" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p")
+          NEW_CODE=$("$AAPT" dump badging "$NEW_APK" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p")
+          if [ "$OLD_CODE" != "1009" ] || [ -z "$NEW_CODE" ] || [ "$NEW_CODE" -le "$OLD_CODE" ]; then
+            echo "::error::Release version codes are not monotonic from v1.0.9."
+            exit 1
+          fi
+          if [ -z "$OLD_CERT" ] || [ "$OLD_CERT" != "$NEW_CERT" ]; then
+            echo "::error::The new APK does not use the published v1.0.9 signing certificate."
+            exit 1
+          fi
+          echo "Version-code and signing-certificate continuity verified."
+
+      - name: Verify update data preservation and clean installation on Android 12
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 31
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            set -euo pipefail
+            OLD_APK="$RUNNER_TEMP/previous/todolist-v1.0.9.apk"
+            NEW_APK="app/build/outputs/apk/release/app-release.apk"
+            adb install "$OLD_APK"
+            adb shell monkey -p com.nehal.todolist 1
+            python3 - <<'PY'
+            import re
+            import subprocess
+            import time
+            import xml.etree.ElementTree as ET
+
+            def adb(*args):
+                return subprocess.run(
+                    ["adb", *args], check=True, text=True,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                ).stdout
+
+            def nodes():
+                adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
+                xml = adb("exec-out", "cat", "/sdcard/window.xml")
+                return [node.attrib for node in ET.fromstring(xml).iter("node")]
+
+            def find(label, tap=False):
+                deadline = time.monotonic() + 45
+                while time.monotonic() < deadline:
+                    try:
+                        for node in nodes():
+                            if node.get("text") == label or node.get("content-desc") == label:
+                                match = re.search(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                                if match:
+                                    x1, y1, x2, y2 = map(int, match.groups())
+                                    if tap:
+                                        adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+                                        time.sleep(1)
+                                    return True
+                    except (subprocess.CalledProcessError, ET.ParseError):
+                        pass
+                    time.sleep(1)
+                raise RuntimeError(f"UI element not found: {label}")
+
+            find("Add", tap=True)
+            find("What needs doing?", tap=True)
+            adb("shell", "input", "text", "UpdatePersistenceProbe")
+            adb("shell", "input", "keyevent", "4")
+            find("Save", tap=True)
+            find("UpdatePersistenceProbe")
+
+            adb("install", "-r", "app/build/outputs/apk/release/app-release.apk")
+            adb("shell", "am", "force-stop", "com.nehal.todolist")
+            adb("shell", "monkey", "-p", "com.nehal.todolist", "1")
+            find("UpdatePersistenceProbe")
+
+            adb("uninstall", "com.nehal.todolist")
+            adb("install", "app/build/outputs/apk/release/app-release.apk")
+            adb("shell", "monkey", "-p", "com.nehal.todolist", "1")
+            find("No pending tasks. Tap + to add one.")
+            print("Signed update preserved the task; clean installation also succeeded.")
+            PY
+
+      - name: Upload the verified signed APK for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: todolist-signed-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep test and lint reports if something failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publish-release:
+    needs: build-release
+    if: ${{ always() && github.ref == 'refs/heads/main' && inputs.prepare_signed_apk == true && inputs.publish_release == true && needs.build-release.result == 'success' }}
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the verified signed APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: todolist-signed-release-apk
+          path: release
+
+      - name: Publish the APK as a GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          VERSION_NUMBER=$((9 + RUN_NUMBER))
+          VERSION_CODE=$((1009 + RUN_NUMBER))
+          TAG="v1.0.${VERSION_NUMBER}"
+          APK=release/app-release.apk
+          if [ ! -f "$APK" ]; then
+            echo "::error::Verified signed APK artifact is missing."
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Refusing to delete or overwrite it."
+            exit 1
+          fi
+          cp "$APK" "todolist-${TAG}.apk"
+          gh release create "$TAG" "todolist-${TAG}.apk" \
+            --title "To-Do List ${TAG}" \
+            --notes "Built from commit ${GITHUB_SHA} by GitHub Actions. Version name 1.0.${VERSION_NUMBER}, version code ${VERSION_CODE}."
