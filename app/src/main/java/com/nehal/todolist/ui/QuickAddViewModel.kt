@@ -15,7 +15,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** Owns widget Quick Add saving so an in-flight database write survives Activity recreation. */
-class QuickAddViewModel(private val repository: TaskRepository) : ViewModel() {
+class QuickAddViewModel(
+    private val insertTask: suspend (String) -> Unit,
+) : ViewModel() {
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
@@ -35,7 +37,7 @@ class QuickAddViewModel(private val repository: TaskRepository) : ViewModel() {
         _saveFailed.value = false
         viewModelScope.launch {
             try {
-                repository.add(clean)
+                insertTask(clean)
                 _saved.value = true
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -52,7 +54,10 @@ class QuickAddViewModel(private val repository: TaskRepository) : ViewModel() {
         private const val TAG = "QuickAddViewModel"
 
         fun factory(context: Context): ViewModelProvider.Factory = viewModelFactory {
-            initializer { QuickAddViewModel(TaskRepository.get(context.applicationContext)) }
+            initializer {
+                val repository = TaskRepository.get(context.applicationContext)
+                QuickAddViewModel { title -> repository.add(title) }
+            }
         }
     }
 }
