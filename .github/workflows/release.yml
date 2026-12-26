@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       prepare_signed_apk:
-        description: 'Build and verify a signed APK from main, without publishing it.'
+        description: 'Build and verify a signed APK from the exact main commit that started this workflow, without publishing it.'
         required: true
         type: boolean
         default: false
@@ -29,10 +29,10 @@ jobs:
     timeout-minutes: 45
     runs-on: ubuntu-latest
     steps:
-      - name: Check out main
+      - name: Check out the workflow-dispatch commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up Java 17
@@ -69,13 +69,23 @@ jobs:
             echo "::error::Could not decode the Base64 signing key."
             exit 1
           }
-          if [ "$(head -c 1 "$RUNNER_TEMP/release.jks" | od -An -tx1 | tr -d ' \n')" != "30" ]; then
-            echo "::error::The decoded file does not appear to be a valid keystore."
-            exit 1
-          fi
+          MAGIC="$(od -An -tx1 -N4 "$RUNNER_TEMP/release.jks" | tr -d '[:space:]')"
+          case "$MAGIC" in
+            feedfeed)
+              KEYSTORE_TYPE=JKS
+              ;;
+            30*)
+              KEYSTORE_TYPE=PKCS12
+              ;;
+            *)
+              echo "::error::The decoded key must be a JKS or PKCS#12 keystore."
+              exit 1
+              ;;
+          esac
           chmod 600 "$RUNNER_TEMP/release.jks"
           echo "::add-mask::$PASSWORD"
-          keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$PASSWORD" -alias todolist >/dev/null
+          keytool -list -storetype "$KEYSTORE_TYPE" -keystore "$RUNNER_TEMP/release.jks" -storepass "$PASSWORD" -alias todolist >/dev/null
+          echo "KEYSTORE_TYPE=$KEYSTORE_TYPE" >> "$GITHUB_ENV"
           echo "KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
           echo "KEY_ALIAS=todolist" >> "$GITHUB_ENV"

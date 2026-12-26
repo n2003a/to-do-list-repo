@@ -54,9 +54,10 @@ GitHub Secrets, not in this repository:
 | `SIGNING_KEY_1` | line 1: the keystore password; after it: the first half of the key, Base64 |
 | `SIGNING_KEY_2` | the second half of the key, Base64 |
 
-The release workflow joins the two halves, decodes them into `release.jks` and signs the
-release APK with it (`KEY_ALIAS` is `todolist`). The key is split in two only
-because GitHub's secret box on a phone cut a longer paste short.
+The release workflow joins the two halves, decodes them into `release.jks`, detects
+whether the file is JKS or PKCS#12, validates that format with `keytool`, and passes the
+detected store type to Gradle. It signs the release APK with alias `todolist`. The key is
+split in two only because GitHub's secret box on a phone cut a longer paste short.
 
 To set them: open the repository on GitHub → **Settings** → **Secrets and
 variables** → **Actions** → **New repository secret**, and add both. Use a
@@ -96,7 +97,9 @@ The debug APK is a test build, not the signed release APK. It uses the separate 
 
 ### Publishing a release
 
-`.github/workflows/release.yml` is manual-only and runs from `main`.
+`.github/workflows/release.yml` is manual-only and runs from `main`. The build job
+checks out the exact commit SHA that triggered the manual dispatch, rather than a later
+moving `main` branch tip.
 
 - To build and verify a signed APK without publishing it, run **Build and publish signed Android release** with `prepare_signed_apk` enabled and `publish_release` disabled. The workflow downloads the published `v1.0.9` APK, verifies signing-certificate continuity and increasing version code, installs v1.0.9, creates a test task, updates to the new signed APK, and confirms that the task survives. It then checks a clean installation. The signed APK is uploaded as a temporary Actions artifact for review (7 days).
 - To publish, explicitly enable both `prepare_signed_apk` and `publish_release`. The second job has `contents: write` permission and is the only job that can create a GitHub Release. The build/signing job has only `contents: read`.
@@ -114,14 +117,20 @@ checks that the task-changing widget receiver is private and the adapter service
 - `TaskRepositoryTest` – adding, editing, completing, restoring and deleting tasks,
   blank titles, the ordering of pending and completed tasks, and the widget refresh
   after every change.
-- `TaskPersistenceTest` – tasks are still there after the database is closed and
-  opened again (a restart).
+- `TaskPersistenceTest` – task records remain after the Room database is closed and
+  reopened in a new database instance; this is a database persistence test, not a
+  full device reboot test.
 - `QuickAddViewModelTest` – duplicate submission protection and retry after a failed
   save without losing the draft.
 - `ActivityLifecycleTest` – state survives Activity recreation.
 - `SettingsStoreTest` – language and theme preferences persist.
 - `WidgetComponentSecurityTest` – widget components are private/protected, Android
   backup is disabled, and the app does not request Internet access.
+
+`app/src/androidTest/java/com/nehal/todolist/TodoAppUiTest.kt` runs on the Android 12
+emulator and covers the user-facing task flow, deletion confirmations, Urdu entry,
+theme changes, Activity recreation, and merged-manifest privacy checks (no INTERNET
+permission or Android backup, with only the expected components exported).
 
 Run them yourself with:
 

@@ -1,5 +1,9 @@
 package com.nehal.todolist
 
+import android.Manifest
+import android.content.ComponentName
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -15,6 +19,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.nehal.todolist.data.AppDatabase
 import com.nehal.todolist.i18n.AppLanguage
 import com.nehal.todolist.settings.SettingsStore
+import com.nehal.todolist.widget.TodoWidgetActionReceiver
+import com.nehal.todolist.widget.TodoWidgetProvider
+import com.nehal.todolist.widget.TodoWidgetService
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -109,4 +119,67 @@ class TodoAppUiTest {
         composeRule.onNodeWithText("مکتب، ۲۰۲۶، ✅").assertIsDisplayed()
         composeRule.onNodeWithText("English").assertIsDisplayed()
     }
+    @Test
+    fun mergedManifestKeepsTaskDataLocalAndComponentsPrivate() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val packageManager = context.packageManager
+        val packageInfo = packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_ACTIVITIES or
+                PackageManager.GET_PERMISSIONS or
+                PackageManager.GET_RECEIVERS or
+                PackageManager.GET_SERVICES,
+        )
+
+        assertFalse(
+            "The app must not request network access",
+            packageInfo.requestedPermissions.orEmpty().contains(Manifest.permission.INTERNET),
+        )
+
+        val applicationInfo = packageManager.getApplicationInfo(context.packageName, 0)
+        assertFalse(
+            "Android backup must remain disabled for local-only tasks",
+            applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0,
+        )
+
+        val exportedActivities = packageInfo.activities.orEmpty()
+            .filter { it.exported }
+            .map { it.name }
+            .toSet()
+        assertEquals(
+            "Only the launcher activity should be exported",
+            setOf(MainActivity::class.java.name),
+            exportedActivities,
+        )
+        assertFalse(
+            "The unused Compose test activity must not be merged into the app manifest",
+            packageInfo.activities.orEmpty().any { it.name == "androidx.activity.ComponentActivity" },
+        )
+
+        val quickAdd = packageManager.getActivityInfo(
+            ComponentName(context, QuickAddActivity::class.java),
+            0,
+        )
+        assertFalse("Quick Add must remain private", quickAdd.exported)
+
+        val widgetProvider = packageManager.getReceiverInfo(
+            ComponentName(context, TodoWidgetProvider::class.java),
+            0,
+        )
+        assertTrue("Android must be able to send widget updates", widgetProvider.exported)
+
+        val taskActionReceiver = packageManager.getReceiverInfo(
+            ComponentName(context, TodoWidgetActionReceiver::class.java),
+            0,
+        )
+        assertFalse("Task-changing widget broadcasts must remain private", taskActionReceiver.exported)
+
+        val widgetService = packageManager.getServiceInfo(
+            ComponentName(context, TodoWidgetService::class.java),
+            0,
+        )
+        assertTrue(widgetService.exported)
+        assertEquals("android.permission.BIND_REMOTEVIEWS", widgetService.permission)
+    }
+
 }
