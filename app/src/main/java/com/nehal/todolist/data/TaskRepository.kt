@@ -60,6 +60,23 @@ class TaskRepository(
 
     suspend fun activeTasksNow(): List<Task> = dao.activeTasks()
 
+    suspend fun backupSnapshot(): List<Task> = dao.allTasks()
+
+    suspend fun importBackup(
+        backup: TaskBackup,
+        localInstallationId: String,
+        replaceExisting: Boolean,
+    ) {
+        require(backup.sourceInstallationId.isNotBlank()) { "Backup source is missing" }
+        dao.importBackup(
+            tasks = backup.tasks,
+            sourceInstallationId = backup.sourceInstallationId,
+            localInstallationId = localInstallationId,
+            replaceExisting = replaceExisting,
+        )
+        refreshWidgetSafely()
+    }
+
     private fun refreshWidgetSafely() {
         try {
             onChanged()
