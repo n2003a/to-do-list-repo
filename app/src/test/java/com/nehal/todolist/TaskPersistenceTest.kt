@@ -23,18 +23,33 @@ class TaskPersistenceTest {
         val databaseName = "persistence-test.db"
         context.deleteDatabase(databaseName)
 
-        var database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
-        var repository = TaskRepository(database.taskDao())
-        repository.add("Survive a restart")
-        val done = repository.add("Also completed")
-        repository.complete(done)
-        database.close()
+        var database: AppDatabase? = null
+        try {
+            database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            var repository = TaskRepository(database.taskDao())
 
-        database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
-        repository = TaskRepository(database.taskDao())
-        assertEquals(listOf("Survive a restart"), repository.activeTasks.first().map { it.title })
-        assertEquals(listOf("Also completed"), repository.completedTasks.first().map { it.title })
-        database.close()
-        context.deleteDatabase(databaseName)
+            val pendingId = repository.add("Survive a restart")
+            val completedId = repository.add("বাংলা، اردو، हिन्दी، ✅")
+            repository.complete(completedId)
+            repository.edit(pendingId, "Edited before restart")
+            database.close()
+            database = null
+
+            database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            repository = TaskRepository(database.taskDao())
+
+            assertEquals(
+                listOf("Edited before restart"),
+                repository.activeTasks.first().map { it.title },
+            )
+            assertEquals(
+                listOf("বাংলা، اردو، हिन्दी، ✅"),
+                repository.completedTasks.first().map { it.title },
+            )
+            assertEquals(completedId, repository.completedTasks.first().single().id)
+        } finally {
+            database?.close()
+            context.deleteDatabase(databaseName)
+        }
     }
 }
