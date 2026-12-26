@@ -1,0 +1,57 @@
+package com.nehal.todolist.ui
+
+import android.content.Context
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.nehal.todolist.data.TaskRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** Owns widget Quick Add saving so an in-flight database write survives Activity recreation. */
+class QuickAddViewModel(private val repository: TaskRepository) : ViewModel() {
+
+    private val _isSaving = MutableStateFlow(false)
+    val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _saveFailed = MutableStateFlow(false)
+    val saveFailed: StateFlow<Boolean> = _saveFailed.asStateFlow()
+
+    private val _saved = MutableStateFlow(false)
+    val saved: StateFlow<Boolean> = _saved.asStateFlow()
+
+    fun save(title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty() || _isSaving.value || _saved.value) return
+
+        viewModelScope.launch {
+            _isSaving.value = true
+            _saveFailed.value = false
+            try {
+                repository.add(clean)
+                _saved.value = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (exception: Exception) {
+                Log.e(TAG, "Could not save quick-add task", exception)
+                _saveFailed.value = true
+            } finally {
+                _isSaving.value = false
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "QuickAddViewModel"
+
+        fun factory(context: Context): ViewModelProvider.Factory = viewModelFactory {
+            initializer { QuickAddViewModel(TaskRepository.get(context.applicationContext)) }
+        }
+    }
+}
