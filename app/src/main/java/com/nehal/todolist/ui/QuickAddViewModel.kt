@@ -30,9 +30,10 @@ class QuickAddViewModel(private val repository: TaskRepository) : ViewModel() {
         val clean = title.trim()
         if (clean.isEmpty() || _isSaving.value || _saved.value) return
 
+        // Claim the save synchronously so two rapid taps cannot launch two inserts.
+        _isSaving.value = true
+        _saveFailed.value = false
         viewModelScope.launch {
-            _isSaving.value = true
-            _saveFailed.value = false
             try {
                 repository.add(clean)
                 _saved.value = true
