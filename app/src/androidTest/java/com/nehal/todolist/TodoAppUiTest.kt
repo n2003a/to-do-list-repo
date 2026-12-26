@@ -1,0 +1,90 @@
+package com.nehal.todolist
+
+import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.fetchSemanticsNodes
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNode
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.nehal.todolist.data.AppDatabase
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class TodoAppUiTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun clearStoredTasks() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        AppDatabase.get(context).clearAllTables()
+        composeRule.waitForIdle()
+
+        // Settings persist between emulator runs. Normalize the language before assertions.
+        if (composeRule.onAllNodesWithText("English").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithText("English").performClick()
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun taskFlowSupportsCrudUrduThemeAndActivityRecreation() {
+        composeRule.onNodeWithText("No pending tasks. Tap + to add one.").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Add").performClick()
+        composeRule.onNodeWithText("What needs doing?").assertExists()
+        composeRule.onNodeWithText("Save").assertIsNotEnabled()
+        composeRule.onNodeWithText("Cancel").performClick()
+
+        composeRule.onNodeWithText("Add").performClick()
+        composeRule.onNodeWithText("What needs doing?").performTextInput("Buy milk")
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.onNodeWithText("Buy milk").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Buy milk").performClick()
+        composeRule.onNode(hasSetTextAction()).performTextClearance()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Buy oat milk")
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.onNodeWithText("Buy oat milk").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Mark as done").performClick()
+        composeRule.onNodeWithText("No pending tasks. Tap + to add one.").assertIsDisplayed()
+        composeRule.onNodeWithText("Buy oat milk").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Restore").performClick()
+        composeRule.onNodeWithText("Buy oat milk").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Delete").performClick()
+        composeRule.onNodeWithText("No pending tasks. Tap + to add one.").assertIsDisplayed()
+
+        // Exercise the Urdu UI and persist a right-to-left task title.
+        composeRule.onNodeWithText("اردو").performClick()
+        composeRule.onNodeWithText("شامل کریں").performClick()
+        composeRule.onNodeWithText("کیا کرنا ہے؟").performTextInput("مکتب، ۲۰۲۶، ✅")
+        composeRule.onNodeWithText("محفوظ کریں").performClick()
+        composeRule.onNodeWithText("مکتب، ۲۰۲۶، ✅").assertIsDisplayed()
+
+        // Check the theme selector without losing the task.
+        composeRule.onNodeWithContentDescription("تھیم").performClick()
+        composeRule.onNodeWithText("گہرا").performClick()
+        composeRule.onNodeWithText("مکتب، ۲۰۲۶، ✅").assertIsDisplayed()
+
+        // The saved language and Room data should still be available after Activity recreation.
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("مکتب، ۲۰۲۶، ✅").assertIsDisplayed()
+        composeRule.onNodeWithText("English").assertIsDisplayed()
+    }
+}
