@@ -1,10 +1,15 @@
-name: Publish signed Android release
+name: Build and publish signed Android release
 
 on:
   workflow_dispatch:
     inputs:
-      confirm_release:
-        description: 'Confirm that you want to build and publish a signed APK from main.'
+      prepare_signed_apk:
+        description: 'Build and verify a signed APK from main, without publishing it.'
+        required: true
+        type: boolean
+        default: false
+      publish_release:
+        description: 'Publish the signed APK as a public GitHub Release. This is the publication approval.'
         required: true
         type: boolean
         default: false
@@ -17,36 +22,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm_release == true }}
+  build-release:
+    if: ${{ github.ref == 'refs/heads/main' && (inputs.prepare_signed_apk == true || inputs.publish_release == true) }}
     permissions:
-      contents: write
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          persist-credentials: false
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up the Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: 'platforms;android-36 build-tools;36.0.0 platform-tools'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle and validate the Wrapper JAR
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
-
-      - name: Run Android lint
-        run: ./gradlew lintDebug --stacktrace
+      - name: Run unit tests and lint
+        run: ./gradlew testDebugUnitTest lintDebug --stacktrace
 
       - name: Make the signing key available
         env:
@@ -55,23 +58,23 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${SIGNING_KEY_1:-}" ] || [ -z "${SIGNING_KEY_2:-}" ]; then
-            echo "::error::The SIGNING_KEY_1 and SIGNING_KEY_2 secrets are missing. See the README section 'Signing key secrets'."
+            echo "::error::The SIGNING_KEY_1 and SIGNING_KEY_2 secrets are missing. See README signing instructions."
             exit 1
           fi
-          # SIGNING_KEY_1: line 1 = keystore password, the rest = first half of the key in Base64.
-          # SIGNING_KEY_2: second half of the key in Base64.
           PASSWORD="$(printf '%s\n' "$SIGNING_KEY_1" | head -n 1 | tr -d '\r' | tr -d '[:space:]')"
           { printf '%s\n' "$SIGNING_KEY_1" | tail -n +2; printf '%s\n' "$SIGNING_KEY_2"; } \
             | tr -cd 'A-Za-z0-9+/=' > "$RUNNER_TEMP/release.jks.b64"
           base64 --decode "$RUNNER_TEMP/release.jks.b64" > "$RUNNER_TEMP/release.jks" || {
-            echo "::error::Could not decode the Base64 key from SIGNING_KEY_1 + SIGNING_KEY_2."
+            echo "::error::Could not decode the Base64 signing key."
             exit 1
           }
           if [ "$(head -c 1 "$RUNNER_TEMP/release.jks" | od -An -tx1 | tr -d ' \n')" != "30" ]; then
             echo "::error::The decoded file does not appear to be a valid keystore."
             exit 1
           fi
+          chmod 600 "$RUNNER_TEMP/release.jks"
           echo "::add-mask::$PASSWORD"
+          keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$PASSWORD" -alias todolist >/dev/null
           echo "KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
           echo "KEY_ALIAS=todolist" >> "$GITHUB_ENV"
@@ -81,18 +84,60 @@ jobs:
           KEYSTORE_FILE: ${{ runner.temp }}/release.jks
         run: ./gradlew assembleRelease --stacktrace
 
+      - name: Verify the signed release APK
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
+          test -f "$APK"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Upload the verified signed APK for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: todolist-signed-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep test and lint reports if something failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publish-release:
+    needs: build-release
+    if: ${{ always() && github.ref == 'refs/heads/main' && inputs.publish_release == true && needs.build-release.result == 'success' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the verified signed APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: todolist-signed-release-apk
+          path: release
+
       - name: Publish the APK as a GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           VERSION_NUMBER=$((9 + RUN_NUMBER))
           VERSION_CODE=$((1009 + RUN_NUMBER))
           TAG="v1.0.${VERSION_NUMBER}"
-          APK="app/build/outputs/apk/release/app-release.apk"
+          APK=release/app-release.apk
           if [ ! -f "$APK" ]; then
-            echo "::error::Release APK was not produced (was it signed?)."
+            echo "::error::Verified signed APK artifact is missing."
             exit 1
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -103,14 +148,3 @@ jobs:
           gh release create "$TAG" "todolist-${TAG}.apk" \
             --title "To-Do List ${TAG}" \
             --notes "Built from commit ${GITHUB_SHA} by GitHub Actions. Version name 1.0.${VERSION_NUMBER}, version code ${VERSION_CODE}."
-
-      - name: Keep the test and lint reports if something failed
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-test-reports
-          path: |
-            app/build/reports/tests/
-            app/build/reports/lint-results-debug.html
-          if-no-files-found: ignore
-          retention-days: 14
