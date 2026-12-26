@@ -60,12 +60,12 @@ class TodoAppUiTest {
     fun taskFlowSupportsCrudUrduThemeAndActivityRecreation() {
         composeRule.onNodeWithText("No pending tasks. Tap + to add one.").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Add").performClick()
+        composeRule.onNodeWithTag("add-task").performClick()
         composeRule.onNodeWithText("What needs doing?").assertExists()
         composeRule.onNodeWithText("Save").assertIsNotEnabled()
         composeRule.onNodeWithText("Cancel").performClick()
 
-        composeRule.onNodeWithText("Add").performClick()
+        composeRule.onNodeWithTag("add-task").performClick()
         composeRule.onNodeWithText("What needs doing?").performTextInput("Buy milk")
         composeRule.onNodeWithText("Save").performClick()
         composeRule.onNodeWithText("Buy milk").assertIsDisplayed()
