@@ -49,7 +49,7 @@ GitHub Secrets, not in this repository:
 | `SIGNING_KEY_1` | line 1: the keystore password; after it: the first half of the key, Base64 |
 | `SIGNING_KEY_2` | the second half of the key, Base64 |
 
-The workflow joins the two halves, decodes them into `release.jks` and signs the
+The release workflow joins the two halves, decodes them into `release.jks` and signs the
 release APK with it (`KEY_ALIAS` is `todolist`). The key is split in two only
 because GitHub's secret box on a phone cut a longer paste short.
 
@@ -69,17 +69,32 @@ the project folder.
 
 ## How the build works
 
-`.github/workflows/android.yml` runs on every push to `main`:
+Two separate GitHub Actions workflows keep validation and release publishing apart.
 
-1. Sets up Java 17 and the Android SDK.
-2. Combines `SIGNING_KEY_1` and `SIGNING_KEY_2`, then decodes them into a keystore file in the runner's temporary folder.
-3. Runs `./gradlew testDebugUnitTest` and `./gradlew lintDebug`.
-4. Runs `./gradlew assembleRelease` and signs the APK with the secrets.
-5. Publishes the APK on GitHub Releases as `v1.0.<run number>`.
+### Pull requests and pushes to `main`
 
-The version code is `1000 + the GitHub run number`, so it goes up on every build and
-Android accepts the new APK as an update of the old one. (Locally, without GitHub,
-the version code stays at 1000.)
+`.github/workflows/android.yml` runs for pull requests targeting `main` and for pushes to `main`:
+
+1. Sets up Java 17, the Android SDK and Gradle.
+2. Runs `./gradlew testDebugUnitTest` and `./gradlew lintDebug` in the test job.
+3. Builds `app-debug.apk` with `./gradlew assembleDebug` in a separate job.
+4. Uploads the debug APK as the `todolist-debug-apk` Actions artifact for 14 days.
+
+The test and debug-build jobs run independently, so a test failure does not prevent the debug APK from being built. This workflow has read-only repository permissions, does not use the signing-key secrets, and cannot publish a GitHub Release.
+
+The debug APK is a test build, not the signed release APK.
+
+### Publishing a release
+
+`.github/workflows/release.yml` is manual-only. To publish a release:
+
+1. Open **Actions** → **Publish signed Android release** → **Run workflow**.
+2. Select the `main` branch and tick `confirm_release`.
+3. The workflow reruns unit tests and lint, signs the release APK using `SIGNING_KEY_1` and `SIGNING_KEY_2`, then publishes it on GitHub Releases as `v1.0.<run number>`.
+
+The release workflow only proceeds when it is dispatched from `main` and `confirm_release` is true. It is the only workflow with release signing secrets and `contents: write` permission. Pull requests and ordinary pushes to `main` do not publish releases.
+
+The version code is `1000 + the release workflow run number`, so each published release has a higher version code than the previous one. (Locally, without GitHub, the version code stays at 1000.)
 
 ## Tests
 
