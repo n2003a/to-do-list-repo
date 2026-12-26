@@ -10,9 +10,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.nehal.todolist.data.Task
 import com.nehal.todolist.data.TaskRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -31,7 +31,7 @@ class TaskViewModel(private val repository: TaskRepository) : ViewModel() {
     fun add(
         title: String,
         onSuccess: () -> Unit = {},
-        onFailure: () -> Unit = {},
+        onFailure: (() -> Unit)? = null,
     ) = launchAction(
         action = { repository.add(title) },
         onSuccess = onSuccess,
@@ -42,7 +42,7 @@ class TaskViewModel(private val repository: TaskRepository) : ViewModel() {
         id: Long,
         title: String,
         onSuccess: () -> Unit = {},
-        onFailure: () -> Unit = {},
+        onFailure: (() -> Unit)? = null,
     ) = launchAction(
         action = { repository.edit(id, title) },
         onSuccess = onSuccess,
@@ -57,7 +57,7 @@ class TaskViewModel(private val repository: TaskRepository) : ViewModel() {
     private fun launchAction(
         action: suspend () -> Unit,
         onSuccess: () -> Unit = {},
-        onFailure: () -> Unit = {},
+        onFailure: (() -> Unit)? = null,
     ) {
         viewModelScope.launch {
             try {
@@ -67,8 +67,11 @@ class TaskViewModel(private val repository: TaskRepository) : ViewModel() {
                 throw cancelled
             } catch (exception: Exception) {
                 Log.e(TAG, "Task action failed", exception)
-                _actionFailureCount.value += 1
-                onFailure()
+                if (onFailure != null) {
+                    onFailure()
+                } else {
+                    _actionFailureCount.value += 1
+                }
             }
         }
     }
